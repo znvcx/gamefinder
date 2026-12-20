@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-20",
+    "changes": [
+      "Tu peux maintenant configurer l'envoi d'e-mails depuis l'administration, avec un guide pas à pas et un bouton d'essai."
+    ]
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-20",
     "changes": [

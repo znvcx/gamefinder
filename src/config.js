@@ -51,6 +51,8 @@ export const config = {
   rawgBase: (process.env.RAWG_BASE_URL || 'https://api.rawg.io/api').replace(/\/+$/, ''),
   images: (process.env.RAWG_IMAGE_BASE || 'https://media.rawg.io/media').replace(/\/+$/, ''),
   sharkBase: (process.env.CHEAPSHARK_BASE_URL || 'https://www.cheapshark.com/api/1.0').replace(/\/+$/, ''),
+  // Mailgun : vide = adresses officielles selon la région choisie dans l'administration (la variable ne sert qu'aux tests).
+  mailgunBase: (process.env.MAILGUN_BASE_URL || '').replace(/\/+$/, ''),
   userAgent: 'GameFinder/0.1 (self-hosted)',
   // Connexion par le portail (SSO) : en-tête posé par le proxy d'authentification (YunoHost : ynh_user).
   // Lu seulement sur les requêtes venues de la machine elle-même (le proxy local). Vide = désactivé.

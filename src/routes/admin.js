@@ -25,6 +25,7 @@ import { testKey, rawgCalls } from '../rawg/client.js';
 import { config } from '../config.js';
 import { validLanguage, createResetToken } from './auth.js';
 import { AGE_CHOICES } from '../services/ages.js';
+import { sendMail, mailSettings } from '../services/mail.js';
 
 export const router = Router();
 
@@ -151,6 +152,19 @@ router.put('/rawg', async (req, res) => {
   }
   setRawgKey(key);
   res.json({ rawg: rawgStatus() });
+});
+
+// Message d'essai vers l'adresse du compte administrateur lui-même : jamais vers une adresse saisie, pour ne pas servir de relais.
+router.post('/mail/test', async (req, res) => {
+  rateLimit(`mail-test:${req.user.id}`, 6, 10 * 60_000);
+  const s = mailSettings();
+  await sendMail({
+    to: req.user.email,
+    force: true,
+    subject: `Essai d'envoi depuis ${s.fromName || 'Finder'}`,
+    text: `Bonjour,\n\nCe message confirme que l'envoi d'e-mails par Mailgun fonctionne sur cette instance.\n\nPense à activer « Envoyer des e-mails » dans la configuration si ce n'est pas déjà fait.`,
+  });
+  res.json({ ok: true, to: req.user.email, enabled: s.enabled });
 });
 
 router.delete('/rawg', (_req, res) => {

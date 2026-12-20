@@ -51,6 +51,10 @@ Ouvre http://127.0.0.1:3200. Le premier compte créé devient administrateur (ou
 
 CheapShark ne demande pas de clé.
 
+### E-mail (facultatif)
+
+Pour envoyer des e-mails, ouvre Administration, onglet « Configuration », section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. Sans cela, l'application n'envoie jamais d'e-mail.
+
 ### Essayer sans clé
 
 ```bash

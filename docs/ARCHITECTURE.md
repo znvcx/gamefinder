@@ -10,7 +10,7 @@ Express 5 ─ routes/     auth, catalog, search, me, lists, shares, play, admin
    │        reco/       intent → retrieve → rank → pipeline, et taste (profil)
    │        rawg/       client (cache SQLite, débit), api, normalize
    │        llm/        fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/   configuration, moteurs IA, avis (marks), parties (progress), prix, alertes, âges, limites, à plusieurs (social), sélection sans IA (suggest), import
+   │        services/   configuration, moteurs IA, avis (marks), parties (progress), prix, alertes, âges, limites, à plusieurs (social), sélection sans IA (suggest), import, e-mail (mail, via Mailgun)
    │        lib/        sessions, chiffrement, mots de passe, requêtes sortantes, cache
    ▼
 SQLite (node:sqlite)
@@ -31,6 +31,10 @@ SQLite (node:sqlite)
 - Les durées de RAWG sont des moyennes : `rejectReason` accepte 25 % de plus que le maximum demandé.
 - Les avis sont des notes entières de 1 à 10 (`public/js/score.js`, commun au serveur et au navigateur) : 9-10 coups de cœur, 6-8 aimés, 5 neutre, 4 et moins pas aimés. Chaque note a son poids dans le profil (`ratingWeight`). Une base de la version 0.1 (avis -1, 1, 2) est convertie au démarrage (`applyMigrations`), et un ancien export est traduit à l'import.
 - Le profil (`taste.js`) réunit les avis et les préférences déclarées (univers aimés ou évités). Il sert au score, au texte envoyé à l'IA et à l'accueil.
+
+## E-mail (`services/mail.js`)
+
+Envoi par l'API HTTP de Mailgun, sans dépendance. Les réglages sont dans le domaine `mail` du schéma de configuration (région, domaine, clé chiffrée, expéditeur, interrupteur) et se lisent à chaque envoi. Ce domaine porte un `guide` (étapes, liens, bouton d'essai) que l'administration affiche en tête de section : un nouveau fournisseur ou un nouveau « Finder » n'a rien à ajouter côté interface. `POST /api/admin/mail/test` écrit toujours à l'adresse du compte administrateur. Utiliser `mailEnabled()` avant de proposer une fonction qui envoie. `MAILGUN_BASE_URL` ne sert qu'aux tests.
 
 ## Données externes
 
