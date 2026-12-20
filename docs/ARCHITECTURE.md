@@ -1,0 +1,49 @@
+# Architecture
+
+Née de MovieFinder, dont elle garde les fondations : comptes, moteurs IA, quotas, configuration, coque de l'interface.
+
+```
+navigateur (modules JS natifs, sans build)
+   │  fetch JSON, et flux NDJSON pour /api/search
+   ▼
+Express 5 ─ routes/     auth, catalog, search, me, lists, shares, play, admin
+   │        reco/       intent → retrieve → rank → pipeline, et taste (profil)
+   │        rawg/       client (cache SQLite, débit), api, normalize
+   │        llm/        fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
+   │        services/   configuration, moteurs IA, avis (marks), parties (progress), prix, alertes, âges, limites, à plusieurs (social), sélection sans IA (suggest), import
+   │        lib/        sessions, chiffrement, mots de passe, requêtes sortantes, cache
+   ▼
+SQLite (node:sqlite)
+```
+
+`public/js/vocab.js` est le vocabulaire commun au serveur et au navigateur : genres, thèmes, modes et machines de RAWG, avec leurs libellés français. Ajouter un thème se fait là, et nulle part ailleurs.
+
+## La recherche (`src/reco/`)
+
+| Étape | Fichier | Ce qui se passe |
+| --- | --- | --- |
+| Comprendre | `intent.js` | L'IA renvoie un plan JSON ; `sanitizeIntent` écarte toute valeur hors format. Sans IA : `heuristicIntent`. |
+| Rassembler | `retrieve.js` | Titres de l'IA retrouvés un par un, découverte par genres et thèmes, jeux proches (`similarTo`, car l'équivalent RAWG est payant). |
+| Vérifier | `pipeline.js`, `rank.js` | Lecture des meilleurs candidats, contraintes dures (`rejectReason`), prix si un budget est donné, score. |
+| Choisir | `rank.js` | L'IA reçoit des lignes compactes ; `sanitizePicks` ne garde que des références de la liste. Sans IA : score calculé et argument déduit (`basicPitch`). |
+
+- Les machines de la personne sont un filtre strict, sauf si la demande en nomme une autre.
+- Les durées de RAWG sont des moyennes : `rejectReason` accepte 25 % de plus que le maximum demandé.
+- Le profil (`taste.js`) réunit les avis et les préférences déclarées (univers aimés ou évités). Il sert au score, au texte envoyé à l'IA et à l'accueil.
+
+## Données externes
+
+- RAWG : réponses en cache ; une copie périmée sert si RAWG ne répond pas. Images servies par `media.rawg.io`, dans les tailles permises par `img()` (`public/js/ui.js`).
+- CheapShark (`services/prices.js`) : interrogé après l'affichage (`/api/prices`), jamais bloquant. Les liens passent par sa redirection, comme il le demande.
+- Alertes (`services/alerts.js`) : calculées à la visite, sans notification poussée.
+
+## Interface (`public/`)
+
+- `js/app.js` : routage par ancre. Une fiche (`#/j/<id>`) s'ouvre en panneau au-dessus de la vue en cours.
+- `js/components.js` : vignettes, rangées, boutons d'avis (un seul écouteur), prix, captures, vidéo.
+- `js/tastes.js` : choix des genres, univers et machines, partagé par les premiers pas, les réglages et « Mes goûts ».
+- `js/views/` : une vue par page ; `render(root, ...params)` renvoie une fonction de nettoyage.
+
+## Tests
+
+`scripts/mock-rawg.mjs` sert aux essais (`npm run mock`) et aux tests. `test/helpers.mjs` démarre l'application dans un dossier temporaire, sans jamais appeler les vrais services.

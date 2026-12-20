@@ -1,0 +1,336 @@
+import { api } from './api.js';
+import { state, go } from './state.js';
+import { setRuntimeConfig, cfg } from './config.js';
+import { esc, icon, img, $, toastError, debounce, yearOf, machines, transition, wordmark } from './ui.js';
+import { bindMarks, ambient } from './components.js';
+import * as auth from './views/auth.js';
+import * as home from './views/home.js';
+import * as results from './views/results.js';
+import * as game from './views/game.js';
+import * as studio from './views/studio.js';
+import * as library from './views/library.js';
+import * as historyView from './views/history.js';
+import * as calibrate from './views/calibrate.js';
+import * as welcome from './views/welcome.js';
+import * as settings from './views/settings.js';
+import * as admin from './views/admin.js';
+import * as shared from './views/shared.js';
+import * as reset from './views/reset.js';
+import * as about from './views/about.js';
+import * as changelog from './views/changelog.js';
+import * as play from './views/play.js';
+import * as deals from './views/deals.js';
+import * as match from './views/match.js';
+import * as alertsView from './views/alerts.js';
+import { footer } from './footer.js';
+
+const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
+const routes = [
+  [/^#?\/?$/, home, 'home'],
+  [/^#\/r\/en-cours$/, results, 'home'],
+  [new RegExp(`^#/r/${UUID}$`, 'i'), results, 'home'],
+  [/^#\/studio\/(\d+)$/, studio, ''],
+  [new RegExp(`^#/liste/l/${UUID}$`, 'i'), library, 'liste'],
+  [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
+  [/^#\/recherches$/, historyView, 'recherches'],
+  [/^#\/calibrer$/, calibrate, 'calibrer'],
+  [/^#\/jouer$/, play, 'jouer'],
+  [/^#\/bons-plans$/, deals, 'promos'],
+  [new RegExp(`^#/match/${UUID}$`, 'i'), match, 'jouer'],
+  [/^#\/alertes$/, alertsView, ''],
+  [/^#\/bienvenue$/, welcome, ''],
+  [/^#\/reglages$/, settings, ''],
+  [/^#\/admin$/, admin, ''],
+  [/^#\/a-propos$/, about, ''],
+  [/^#\/changelog$/, changelog, ''],
+];
+const GAME_RE = /^#\/j\/(\d+)$/;
+// Pages lisibles sans compte : un partage, un lien de nouveau mot de passe, « À propos », les Change Logs.
+// Le troisième champ garde la page dans la coque quand la personne est connectée.
+const PUBLIC = [
+  [/^#\/partage\/([\w-]{10,40})$/, shared],
+  [/^#\/nouveau-mot-de-passe\/([\w-]{10,60})$/, reset],
+  [/^#\/a-propos$/, about, true],
+  [/^#\/changelog$/, changelog, true],
+];
+
+const app = document.getElementById('app');
+let cleanup = null;
+let currentKey = null;
+let inAppNav = 0;
+
+function shell() {
+  const me = state.me;
+  const initial = esc((me.user.name || '?').trim().charAt(0).toUpperCase());
+  app.innerHTML = `
+    <a class="skip" href="#view">Aller au contenu</a>
+    <header class="top">
+      <a class="brand" href="#/" aria-label="${esc(me.instance.name)}, accueil">${wordmark(me.instance.name)}</a>
+      <nav class="nav" aria-label="Navigation principale">
+        <a href="#/" data-nav="home">Chercher</a>
+        <a href="#/jouer" data-nav="jouer">On joue ?</a>
+        <a href="#/bons-plans" data-nav="promos">Bonnes affaires</a>
+        <a href="#/liste" data-nav="liste">Ma liste</a>
+        <a href="#/recherches" data-nav="recherches">Mes recherches</a>
+      </nav>
+      <div class="quick" role="search">
+        <label class="sr" for="quick">Aller directement à un jeu</label>
+        <span class="quick-icon">${icon('search')}</span>
+        <input id="quick" type="search" placeholder="Le nom d'un jeu…" autocomplete="off" spellcheck="false" aria-controls="quick-list" aria-expanded="false">
+        <div class="quick-list" id="quick-list" role="listbox" hidden></div>
+      </div>
+      <a class="icon-btn bell" href="#/alertes" aria-label="Alertes">${icon('bell')}<span class="bell-count" hidden></span></a>
+      <div class="menu">
+        <button type="button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Menu du compte">${initial}</button>
+        <div class="menu-pop" role="menu" hidden>
+          <p class="menu-who">${esc(me.user.name)}<small>${esc(me.user.email)}</small></p>
+          <a role="menuitem" href="#/calibrer">${icon('cards')}Affiner mes goûts</a>
+          <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
+          <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
+          <a role="menuitem" href="#/a-propos">${icon('info')}À propos</a>
+          ${me.user.role === 'admin' ? `<a role="menuitem" href="#/admin">${icon('shield')}Administration</a>` : ''}
+          ${
+            me.user.sso
+              ? // Venu du portail : se déconnecter ici ne servirait à rien, le portail reconnecterait aussitôt.
+                me.instance.portal
+                ? `<a role="menuitem" href="${esc(me.instance.portal)}">${icon('logout')}Portail (déconnexion)</a>`
+                : ''
+              : `<button type="button" role="menuitem" data-logout>${icon('logout')}Se déconnecter</button>`
+          }
+        </div>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <nav class="mobile-nav" aria-label="Navigation">
+      <a href="#/" data-nav="home">${icon('search')}Chercher</a>
+      <a href="#/jouer" data-nav="jouer">${icon('pad')}Jouer</a>
+      <a href="#/bons-plans" data-nav="promos">${icon('price')}Promos</a>
+      <a href="#/liste" data-nav="liste">${icon('bookmark')}Ma liste</a>
+      <a href="#/recherches" data-nav="recherches">${icon('history')}Recherches</a>
+    </nav>
+    <div id="sheet"></div>
+    ${footer()}`;
+  shellCleanup?.();
+  const ac = new AbortController();
+  shellCleanup = () => ac.abort();
+  bindShell(ac.signal);
+  api
+    .get('/alerts')
+    .then((r) => paintBell(r.unread))
+    .catch(() => {});
+}
+
+function paintBell(n) {
+  const c = $('.bell-count');
+  if (!c) return;
+  c.hidden = !n;
+  c.textContent = n > 9 ? '9+' : String(n);
+  c.closest('a').setAttribute('aria-label', n ? `Alertes, ${n} nouvelle${n > 1 ? 's' : ''}` : 'Alertes');
+}
+window.addEventListener('gf:alerts', (e) => paintBell(e.detail));
+
+
+let shellCleanup = null;
+
+function bindShell(signal) {
+  const btn = $('.avatar');
+  const pop = $('.menu-pop');
+  const close = () => {
+    pop.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pop.hidden = !pop.hidden;
+    btn.setAttribute('aria-expanded', String(!pop.hidden));
+  });
+  document.addEventListener('click', (e) => !e.target.closest('.menu') && close(), { signal });
+  pop.addEventListener('click', (e) => e.target.closest('a') && close());
+  $('[data-logout]')?.addEventListener('click', async () => {
+    await api.post('/auth/logout').catch(() => {});
+    state.me = null;
+    location.hash = '#/';
+    boot();
+  });
+  bindQuick(signal);
+}
+
+function bindQuick(signal) {
+  const input = $('#quick');
+  const list = $('#quick-list');
+  let items = [];
+  let active = -1;
+  const show = (on) => {
+    list.hidden = !on;
+    input.setAttribute('aria-expanded', String(on));
+  };
+  const paint = () => {
+    list.innerHTML = items.length
+      ? items
+          .map(
+            (r, i) => `<a role="option" class="quick-item${i === active ? ' active' : ''}" href="#/j/${r.id}" aria-selected="${i === active}">
+          ${r.image ? `<img src="${img(r.image, 'thumb')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
+          <span><b>${esc(r.title)}</b><small>${esc([yearOf(r), machines(r, 3)].filter(Boolean).join(' · '))}</small></span></a>`
+          )
+          .join('')
+      : '<p class="quick-empty">Rien trouvé sous ce nom.</p>';
+  };
+  const run = debounce(async () => {
+    const q = input.value.trim();
+    if (q.length < 2) return show(false);
+    try {
+      items = (await api.get(`/quick?q=${encodeURIComponent(q)}`)).results;
+      active = -1;
+      paint();
+      show(true);
+    } catch (err) {
+      toastError(err);
+    }
+  }, Number(cfg('performance.quickSearchDebounce')) || 220);
+  input.addEventListener('input', run);
+  input.addEventListener('keydown', (e) => {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      paint();
+    } else if (e.key === 'Enter') {
+      const pick = items[Math.max(0, active)];
+      if (pick) {
+        e.preventDefault();
+        location.hash = `#/j/${pick.id}`;
+        input.value = '';
+        show(false);
+      }
+    } else if (e.key === 'Escape') show(false);
+  });
+  list.addEventListener('click', () => {
+    input.value = '';
+    show(false);
+  });
+  document.addEventListener('click', (e) => !e.target.closest('.quick') && show(false), { signal });
+}
+
+// ---------------------------------------------------------------- routage
+
+async function route() {
+  const hash = location.hash || '#/';
+  const pub = PUBLIC.find(([re]) => re.test(hash));
+  if (pub && !(pub[2] && state.me)) {
+    cleanup?.();
+    shellCleanup?.();
+    shellCleanup = null;
+    currentKey = null;
+    game.close();
+    app.innerHTML = '';
+    cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
+    return;
+  }
+  if (!state.me) {
+    cleanup?.();
+    cleanup = null;
+    shellCleanup?.();
+    shellCleanup = null;
+    currentKey = null;
+    app.innerHTML = '';
+    cleanup = (await auth.render(app)) || null;
+    return;
+  }
+  if (!$('#view')) shell();
+
+  const t = GAME_RE.exec(hash);
+  if (t) {
+    // Une fiche s'ouvre par-dessus la vue en cours ; ouverte directement, l'accueil est dessous.
+    if (!currentKey) await renderView('#/');
+    await game.open($('#sheet'), Number(t[1]), { canGoBack: inAppNav > 0 });
+    return;
+  }
+  game.close();
+  await renderView(hash);
+}
+
+async function renderView(hash) {
+  const found = routes.find(([re]) => re.test(hash));
+  if (!found) return go('#/');
+  const [re, view, nav] = found;
+  const key = hash;
+  if (key === currentKey) return;
+  cleanup?.();
+  cleanup = null;
+  currentKey = key;
+  for (const a of document.querySelectorAll('[data-nav]')) {
+    if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  const el = $('#view');
+  const params = re.exec(hash).slice(1);
+  ambient(null);
+  await transition(async () => {
+    // Un conteneur neuf par vue : les écouteurs d'une vue disparaissent avec elle.
+    const root = document.createElement('div');
+    root.className = 'view-root';
+    el.replaceChildren(root);
+    window.scrollTo({ top: 0 });
+    try {
+      cleanup = (await view.render(root, ...params)) || null;
+    } catch (err) {
+      root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
+    }
+  });
+}
+
+// La vue de résultats remplace l'adresse « en cours » par celle de la recherche enregistrée.
+window.addEventListener('gf:replace', (e) => {
+  currentKey = e.detail;
+  history.replaceState(null, '', e.detail);
+});
+
+window.addEventListener('hashchange', () => {
+  inAppNav++;
+  route();
+});
+window.addEventListener('gf:signed-out', () => {
+  if (!state.me) return;
+  state.me = null;
+  route();
+});
+window.addEventListener('gf:me', (e) => {
+  state.me = e.detail;
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
+    const field = $('#prompt') || $('#quick');
+    if (field) {
+      e.preventDefault();
+      field.focus();
+    }
+  }
+});
+
+export async function boot() {
+  try {
+    state.about = await api.get('/about');
+    setRuntimeConfig(state.about.config, state.about.configVersion);
+  } catch (err) {
+    app.innerHTML = `<div class="empty"><h1>Le serveur ne répond pas</h1><p>${esc(err.message)}</p></div>`;
+    return;
+  }
+  try {
+    state.me = await api.get('/auth/me');
+    if (state.me?.instance?.config) setRuntimeConfig(state.me.instance.config, state.me.instance.configVersion);
+  } catch {
+    state.me = null;
+  }
+  app.innerHTML = '';
+  currentKey = null;
+  route();
+}
+
+bindMarks();
+boot();
+
+// Application installable (PWA) : le service worker ne s'enregistre qu'en contexte sécurisé (HTTPS ou localhost).
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

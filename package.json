@@ -1,0 +1,24 @@
+{
+  "name": "gamefinder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Choisis les jeux et les thèmes que tu aimes : GameFinder dresse ton profil et une IA te propose des jeux réels, avec leur meilleur prix.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
+    "mock": "node --disable-warning=ExperimentalWarning scripts/mock.mjs",
+    "make-admin": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/make-admin.mjs",
+    "reset-link": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/reset-link.mjs",
+    "test": "node --test --import ./test/setup.mjs --disable-warning=ExperimentalWarning \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@fontsource-variable/handjet": "^5.3.2",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "express": "^5.3.0"
+  }
+}
