@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.1.1",
     "date": "2026-12-20",
     "changes": [
       "L'accueil, la recherche et les fiches des jeux s'affichent beaucoup plus vite : le contenu arrive au fur et à mesure et les images apparaissent en douceur."
