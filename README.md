@@ -55,6 +55,8 @@ CheapShark ne demande pas de clé.
 
 Pour envoyer des e-mails, ouvre Administration, onglet « Configuration », section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. Sans cela, l'application n'envoie jamais d'e-mail.
 
+Une fois l'envoi configuré, renseigne aussi **l'adresse publique** de l'application (champ du même panneau) : elle sert aux liens des e-mails. Chaque personne peut alors demander ses notifications par e-mail dans ses réglages (aucun envoi par défaut, confirmation par lien, désinscription en un clic).
+
 ### Essayer sans clé
 
 ```bash

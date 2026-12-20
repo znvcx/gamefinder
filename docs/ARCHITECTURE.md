@@ -36,6 +36,10 @@ SQLite (node:sqlite)
 
 Envoi par l'API HTTP de Mailgun, sans dépendance. Les réglages sont dans le domaine `mail` du schéma de configuration (région, domaine, clé chiffrée, expéditeur, interrupteur) et se lisent à chaque envoi. Ce domaine porte un `guide` (étapes, liens, bouton d'essai) que l'administration affiche en tête de section : un nouveau fournisseur ou un nouveau « Finder » n'a rien à ajouter côté interface. `POST /api/admin/mail/test` écrit toujours à l'adresse du compte administrateur. Utiliser `mailEnabled()` avant de proposer une fonction qui envoie. `MAILGUN_BASE_URL` ne sert qu'aux tests.
 
+### Notifications par e-mail (`services/mail-notify.js`)
+
+Module identique dans chaque « Finder » (aucune dépendance entre projets : la copie vit dans le projet). Chaque personne choisit pour elle-même : aucun, immédiat ou résumé quotidien, **désactivé par défaut**. Le premier choix passe par une double confirmation : un lien signé (HMAC lié à l'adresse) est envoyé à l'adresse du compte, pour ne jamais écrire à quelqu'un sans son accord ; changer d'adresse annule le consentement. Chaque e-mail porte un lien et un en-tête de désinscription signés. Les liens sont des GET sous `/api/mail/*` (publics, hors authentification) et utilisent l'adresse publique `mail.publicUrl`, obligatoire pour que les notifications partent. Un événement appelle `queueMail(userId, {key, title, body, link})` : la clé est unique par personne (pas de doublon), la file est la table `mail_outbox`, vidée par `startMailScheduler()` (tick d'une minute, regroupement, écart de 5 min en immédiat, heure du résumé réglable, 5 essais puis abandon, purge après 30 jours). Le même planificateur peut recevoir un callback `refresh(user)` qui calcule les événements en arrière-plan pour les seuls abonnés. Tables : `mail_prefs`, `mail_outbox`. Réglages : `mail.publicUrl`, `mail.digestHour`, `mail.refreshHours`.
+
 ## Données externes
 
 - RAWG : réponses en cache ; une copie périmée sert si RAWG ne répond pas. Images servies par `media.rawg.io`, dans les tailles permises par `img()` (`public/js/ui.js`).
