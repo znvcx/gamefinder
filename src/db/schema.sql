@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS marks (
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   game_id     INTEGER NOT NULL,
   played      INTEGER NOT NULL DEFAULT 0,
-  rating      INTEGER CHECK (rating IN (-1, 1, 2)),
+  rating      INTEGER CHECK (rating BETWEEN 1 AND 10),
   wishlist    INTEGER NOT NULL DEFAULT 0,
   hidden      INTEGER NOT NULL DEFAULT 0,
   updated_at  TEXT NOT NULL DEFAULT (datetime('now')),

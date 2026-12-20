@@ -22,11 +22,11 @@ async function request(method, path, body) {
   return data;
 }
 
-/** Requête dont la réponse arrive en NDJSON : onEvent est appelé pour chaque ligne. */
+/** Requête dont la réponse arrive en NDJSON : onEvent est appelé pour chaque ligne. Sans corps, c'est un GET. */
 async function stream(path, body, onEvent, signal) {
   let res;
   try {
-    res = await fetch(`api${path}`, { method: 'POST', credentials: 'same-origin', headers: HEADERS, body: JSON.stringify(body), signal });
+    res = await fetch(`api${path}`, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: HEADERS, body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     throw new ApiError(0, 'Le serveur ne répond pas. Vérifie ta connexion.');

@@ -143,6 +143,9 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
     .sort((a, b) => b.s - a.s);
   checkAborted(signal);
 
+  // Les images des meilleurs candidats se chargent pendant que l'IA choisit : elles seront prêtes à l'arrivée du résultat.
+  onEvent({ type: 'preview', images: shortlist.slice(0, 8).map((x) => x.d.image).filter(Boolean) });
+
   // 4. Choisir
   onEvent({ type: 'step', step: 'curate' });
   let picks;

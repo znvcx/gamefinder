@@ -7,12 +7,27 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-const SIZES = { thumb: 'resize/200/-/', card: 'resize/640/-/', crop: 'crop/600/400/', wide: 'resize/1280/-/' };
+const SIZES = { thumb: 'resize/200/-/', tile: 'resize/420/-/', card: 'resize/640/-/', crop: 'crop/600/400/', wide: 'resize/1280/-/' };
 
 /** Adresse d'une image RAWG à la bonne taille. On n'accepte que la forme de chemin attendue. */
 export function img(path, size = 'card') {
   if (!path || !/^(?:games|screenshots)\/[\w./-]+$/.test(path)) return '';
   return `${state.about?.images || 'https://media.rawg.io/media'}/${SIZES[size] || SIZES.card}${path}`;
+}
+
+/**
+ * Fondu enchaîné d'une image qui arrive : la miniature déjà affichée (fond du conteneur `.blurup`)
+ * reste visible jusqu'à ce que la version nette soit chargée.
+ */
+export function fadeIn(root = document) {
+  for (const im of $$('.blurup img[data-fade]:not(.in)', root)) {
+    const show = () => im.classList.add('in');
+    if (im.complete) show();
+    else {
+      im.addEventListener('load', show, { once: true });
+      im.addEventListener('error', show, { once: true });
+    }
+  }
 }
 
 export const nf = (n) => Number(n || 0).toLocaleString('fr-FR');
@@ -61,6 +76,7 @@ const P = {
   price: '<path d="M11.5 3.5H20v8.5l-8.6 8.5a1.6 1.6 0 0 1-2.3 0L3.6 15a1.6 1.6 0 0 1 0-2.3z"/><path d="M15.8 8.2h.01" stroke-width="2.6"/>',
   lang: '<path d="M3.5 6h9M8 4v2M11 6c-.8 3.6-3.2 6.4-7 8M5.6 9c1.2 2 3 3.6 5.4 4.6M12.5 20l4-9 4 9M14 17h5"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/>',
+  star: '<path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/>',
   hearted: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z" fill="currentColor"/>',
   up: '<path d="M7 10.5V20H4v-9.5zM7 10.5 11 3c1.7 0 2.7 1.2 2.4 2.8L12.8 9H18a2 2 0 0 1 2 2.3l-1.2 6.9A2 2 0 0 1 16.8 20H7"/>',
   down: '<path d="M17 13.5V4h3v9.5zM17 13.5 13 21c-1.7 0-2.7-1.2-2.4-2.8l.6-3.2H6a2 2 0 0 1-2-2.3l1.2-6.9A2 2 0 0 1 7.2 4H17"/>',

@@ -2,8 +2,7 @@
 import { q } from '../db/index.js';
 import { cleanText, jsonParse, promptText, truncate } from '../lib/util.js';
 import { GENRES, THEMES, genreLabel, tagLabel, themesOf, canonTag } from '../../public/js/vocab.js';
-
-const WEIGHT = { 2: 2, 1: 1, '-1': -1.6 };
+import { band, ratingWeight, LIKED, DISLIKED } from '../../public/js/score.js';
 
 /** Univers choisis par la personne : genres et thèmes voulus, et ceux dont elle ne veut pas. */
 export function sanitizePrefs(raw) {
@@ -55,12 +54,11 @@ export function buildProfile(user, { wishlist = true } = {}) {
   for (const m of marks) {
     if (m.played) played.add(m.ref);
     if (m.played && m.game?.title) playedTitles.add(editionKey(m.game.title));
-    if (m.rating === -1 || m.hidden) disliked.add(m.ref);
-    if (m.rating === 2) lists.loved.push(m);
-    else if (m.rating === 1) lists.liked.push(m);
-    else if (m.rating === -1) lists.disliked.push(m);
+    const b = band(m.rating);
+    if (b === 'disliked' || m.hidden) disliked.add(m.ref);
+    if (b && b !== 'mixed') lists[b].push(m);
     if (m.wishlist) lists.wishlist.push(m);
-    const w = m.rating != null ? WEIGHT[m.rating] : m.wishlist ? 0.6 : m.played ? 0.25 : m.hidden ? -0.6 : 0;
+    const w = m.rating != null ? ratingWeight(m.rating) : m.wishlist ? 0.6 : m.played ? 0.25 : m.hidden ? -0.6 : 0;
     const g = m.game;
     if (!w || !g) continue;
     for (const k of g.genres || []) bump(dims.genres, k, w);
@@ -75,7 +73,7 @@ export function buildProfile(user, { wishlist = true } = {}) {
   const affinity = Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, normalize(v)]));
   // Un jeu commencé (ou abandonné) n'est plus à proposer.
   for (const p of q.all('SELECT game_id FROM progress WHERE user_id = ?', user.id)) played.add(`g${p.game_id}`);
-  const rated = lists.loved.length + lists.liked.length + lists.disliked.length;
+  const rated = marks.filter((m) => m.rating != null).length;
   return { marks, prefs, affinity, raw: dims, played, playedTitles, disliked, lists, rated, note: cleanText(user.taste_note, 800) };
 }
 
@@ -140,12 +138,15 @@ const titleLine = (m) => {
 export function profileText(profile) {
   if (!profile) return '';
   const lines = [];
-  const names = (arr, n) => arr.map(titleLine).filter(Boolean).slice(0, n).join('; ');
+  const names = (arr, n) => arr.map((m) => { const t = titleLine(m); return t && m.rating ? `${t} ${m.rating}/10` : t; }).filter(Boolean).slice(0, n).join('; ');
   const picked = [...profile.prefs.genres, ...profile.prefs.themes];
   if (picked.length) lines.push(`Genres and themes they chose: ${picked.join(', ')}`);
   if (profile.prefs.avoid.length) lines.push(`Genres and themes they do not want: ${profile.prefs.avoid.join(', ')}`);
-  if (profile.lists.loved.length) lines.push(`Loved: ${names(profile.lists.loved, 15)}`);
+  // Notes sur 10 : 9-10 coup de cœur, 6-8 aimé, 5 mitigé, 4 et moins pas aimé.
+  if (profile.lists.loved.length) lines.push(`Loved (rated out of 10): ${names(profile.lists.loved, 15)}`);
   if (profile.lists.liked.length) lines.push(`Liked: ${names(profile.lists.liked, 12)}`);
+  const mixed = profile.marks.filter((m) => band(m.rating) === 'mixed');
+  if (mixed.length) lines.push(`Mixed feelings: ${names(mixed, 6)}`);
   if (profile.lists.disliked.length) lines.push(`Disliked: ${names(profile.lists.disliked, 10)}`);
   const genres = ranked(profile.raw.genres, 5, 1);
   const themes = ranked(profile.raw.themes, 8, 1).map((k) => promptText(k, 50));
@@ -167,7 +168,7 @@ export function profileText(profile) {
 
 /** Ce que la personne a déjà joué, pour que l'IA ne le propose pas. */
 export function playedText(profile, n = 40) {
-  const out = profile.marks.filter((m) => m.played || m.rating === -1 || m.hidden).map(titleLine).filter(Boolean).slice(0, n).join('; ');
+  const out = profile.marks.filter((m) => m.played || m.rating != null || m.hidden).map(titleLine).filter(Boolean).slice(0, n).join('; ');
   return truncate(out, 2400);
 }
 
@@ -201,9 +202,11 @@ export function suggestionFeedback(userId, profile) {
   for (const s of q.all('SELECT results FROM searches WHERE user_id = ? ORDER BY id DESC LIMIT 40', userId)) {
     for (const it of jsonParse(s.results, {}).items || []) {
       const m = byRef.get(it.ref);
-      if (!m || m.rating === null || done.has(it.ref)) continue;
+      if (!m || m.rating == null || done.has(it.ref)) continue;
       done.add(it.ref);
-      out[m.rating > 0 ? 'hits' : 'misses'].push(`${it.title}${it.year ? ` (${it.year})` : ''}`);
+      const line = `${it.title}${it.year ? ` (${it.year})` : ''}, ${m.rating}/10`;
+      if (m.rating >= LIKED) out.hits.push(line);
+      else if (m.rating <= DISLIKED) out.misses.push(line);
     }
   }
   return out;

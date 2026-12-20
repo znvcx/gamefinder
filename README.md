@@ -8,7 +8,8 @@ Application web à héberger chez soi, multi-utilisateurs, avec ta propre clé d
 
 ## Ce que ça fait
 
-- **Premiers pas en deux écrans** : machines, genres et univers (un toucher pour aimer, deux pour éviter), puis quelques jeux que tu as aimés.
+- **Premiers pas en deux écrans** : machines, genres et univers (un toucher pour aimer, deux pour éviter), puis quelques jeux auxquels tu as joué, notés de 1 à 10.
+- **Une note sur 10 pour chaque jeu**, au curseur : 9 et 10 sont des coups de cœur, 4 et moins des jeux à éviter. Plus la note est haute ou basse, plus elle pèse sur tes suggestions.
 - **Recherche en langage naturel**, affichée en direct, que tu affines ensuite (« plus court », « en coopération ») ou en retirant un critère.
 - **Aucun jeu inventé** : chaque titre proposé par l'IA est retrouvé sur RAWG et ses contraintes sont revérifiées.
 - **Accueil personnel, sans coût d'IA** : « Pour toi », « Parce que tu as aimé… », bonnes affaires, prochaines sorties, pépites.

@@ -78,9 +78,9 @@ export function feedbackOf(items, marks) {
     const m = marks.get(it.ref);
     if (!m || !(m.played || m.rating !== null)) continue;
     f.played++;
-    if (m.rating === 2) f.loved++;
-    else if (m.rating === 1) f.liked++;
-    else if (m.rating === -1) f.disliked++;
+    if (m.rating >= 9) f.loved++;
+    else if (m.rating >= 6) f.liked++;
+    else if (m.rating && m.rating <= 4) f.disliked++;
   }
   return f;
 }

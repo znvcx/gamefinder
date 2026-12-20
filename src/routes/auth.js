@@ -27,7 +27,7 @@ export function mePayload(userId) {
   const own = getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
   const quota = getSetting('dailyQuota');
   const counts = q.one(
-    `SELECT SUM(played) AS played, SUM(rating IS NOT NULL) AS rated, SUM(wishlist) AS wishlist, SUM(rating = 2) AS loved FROM marks WHERE user_id = ?`,
+    `SELECT SUM(played) AS played, SUM(rating IS NOT NULL) AS rated, SUM(wishlist) AS wishlist, SUM(rating >= 9) AS loved FROM marks WHERE user_id = ?`,
     u.id
   );
   return {

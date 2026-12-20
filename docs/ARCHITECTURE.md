@@ -29,6 +29,7 @@ SQLite (node:sqlite)
 
 - Les machines de la personne sont un filtre strict, sauf si la demande en nomme une autre.
 - Les durées de RAWG sont des moyennes : `rejectReason` accepte 25 % de plus que le maximum demandé.
+- Les avis sont des notes entières de 1 à 10 (`public/js/score.js`, commun au serveur et au navigateur) : 9-10 coups de cœur, 6-8 aimés, 5 neutre, 4 et moins pas aimés. Chaque note a son poids dans le profil (`ratingWeight`). Une base de la version 0.1 (avis -1, 1, 2) est convertie au démarrage (`applyMigrations`), et un ancien export est traduit à l'import.
 - Le profil (`taste.js`) réunit les avis et les préférences déclarées (univers aimés ou évités). Il sert au score, au texte envoyé à l'IA et à l'accueil.
 
 ## Données externes
@@ -40,7 +41,11 @@ SQLite (node:sqlite)
 ## Interface (`public/`)
 
 - `js/app.js` : routage par ancre. Une fiche (`#/j/<id>`) s'ouvre en panneau au-dessus de la vue en cours.
+- L'accueil se charge en flux (`GET /api/home/stream`, NDJSON) : le serveur envoie chaque rangée dès qu'elle est prête, avec son rang, et `views/home.js` la place au bon endroit. `/api/home` renvoie le même contenu d'un bloc. Les images se chargent à l'approche de l'écran (`loading="lazy"`).
+- La fiche d'un jeu (`views/game.js`) se remplit en trois temps : `GET /api/game/<id>?lite=1` (le cœur), puis `/extras` (captures, vidéo, série) et `/similar` (jeux proches), demandés ensemble et rangés à leur place à l'arrivée. Elle s'ouvre aussitôt avec le titre et l'image déjà connus par la liste d'où l'on vient (`state.seen`), et `js/prefetch.js` demande le cœur dès que le pointeur s'attarde sur un jeu.
+- Images : la vignette déjà en cache sert de fond, la version nette arrive en fondu (`.blurup`, `fadeIn`). Pendant que l'IA choisit, la recherche annonce les images des meilleurs candidats (`preview`) pour qu'elles soient déjà chargées.
 - `js/components.js` : vignettes, rangées, boutons d'avis (un seul écouteur), prix, captures, vidéo.
+- `js/rate.js` : le curseur de note, dans la fiche ou en petite fenêtre (bas d'écran sur téléphone) ; `bindRate` le relie à autre chose que le compte (premiers pas, calibrage).
 - `js/tastes.js` : choix des genres, univers et machines, partagé par les premiers pas, les réglages et « Mes goûts ».
 - `js/views/` : une vue par page ; `render(root, ...params)` renvoie une fonction de nettoyage.
 

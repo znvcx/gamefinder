@@ -1,16 +1,17 @@
 // Premiers pas, en deux temps : les univers et les machines, puis les jeux aimés dans une grille connue.
-// Sur un jeu : un toucher = aimé, un deuxième = coup de cœur, un troisième = on retire.
+// Sur un jeu : un toucher le note 7/10 et ouvre le curseur pour ajuster ; « Retirer » l'enlève.
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, yearOf, debounce, toast, toastError } from '../ui.js';
 import { genreLabel } from '../vocab.js';
 import { prefsPicker, platformPicker, bindTastes, readTastes } from '../tastes.js';
+import { openRate } from '../rate.js';
 
 const GOAL = 5;
-const NEXT = { undefined: 1, 1: 2, 2: undefined };
+const START = 7; // note donnée d'un toucher, avant d'ajuster
 
 export async function render(el) {
-  const picks = new Map(); // ref → 1 (aimé) | 2 (coup de cœur)
+  const picks = new Map(); // ref → note sur 10
   const known = new Set();
   const u = state.me.user;
   const first = (u.name || '').trim().split(/\s+/)[0];
@@ -34,7 +35,7 @@ export async function render(el) {
     <section data-step="2" hidden>
       <header class="welcome-head">
         <h1 class="h-page">Et dans ceux-là ?</h1>
-        <p class="lede">Touche les jeux que tu as aimés, deux fois pour un coup de cœur. Cinq suffisent pour que tes premières suggestions visent juste.</p>
+        <p class="lede">Touche les jeux auxquels tu as joué, puis glisse pour dire à quel point tu les as aimés, de 1 à 10. Cinq suffisent pour que tes premières suggestions visent juste.</p>
         <label class="welcome-search">${icon('search')}<input type="search" placeholder="Un autre jeu en tête ? Cherche-le" autocomplete="off" aria-label="Chercher un jeu"><div class="welcome-found" role="listbox" hidden></div></label>
       </header>
       <ul class="wl-grid" aria-label="Jeux à choisir"></ul>
@@ -57,9 +58,9 @@ export async function render(el) {
   const status = $('[data-status]', el);
   const next = $('[data-next]', el);
 
-  const tile = (t, rating) => `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" ${rating ? `data-r="${rating}"` : ''} aria-pressed="${rating ? 'true' : 'false'}" aria-label="${esc(`${t.title}, ${yearOf(t)}`)}">
+  const tile = (t, rating) => `<li><button type="button" class="wl-tile" data-ref="${esc(t.ref)}" ${rating ? `data-r="${rating}"` : ''} data-title="${esc(t.title)}" aria-pressed="${rating ? 'true' : 'false'}" aria-haspopup="dialog" aria-label="${esc(`${t.title}, ${yearOf(t)}`)}">
       <img src="${img(t.image, 'card')}" alt="" loading="lazy" draggable="false">
-      <span class="wl-badge" aria-hidden="true"><span class="wl-like">${icon('up')}</span><span class="wl-love">${icon('hearted')}</span></span>
+      <span class="wl-badge" aria-hidden="true">${rating || ''}</span>
       <span class="wl-cap"><b>${esc(t.title)}</b><small>${esc([yearOf(t), t.genres?.[0] ? genreLabel(t.genres[0]) : ''].filter(Boolean).join(', '))}</small></span>
     </button></li>`;
 
@@ -94,7 +95,7 @@ export async function render(el) {
       next.disabled = busy;
       return;
     }
-    const loved = [...picks.values()].filter((r) => r === 2).length;
+    const loved = [...picks.values()].filter((r) => r >= 9).length;
     status.textContent =
       n === 0 ? 'Aucun jeu choisi pour le moment.' : n < GOAL ? `${n} jeu${n > 1 ? 'x' : ''}, encore ${GOAL - n} pour un bon départ.` : `${n} jeux${loved ? `, dont ${loved} coup${loved > 1 ? 's' : ''} de cœur` : ''}. Parfait, continue si tu veux.`;
     next.disabled = busy || (!n && !liked && !tastes.platforms.length);
@@ -136,18 +137,29 @@ export async function render(el) {
     btn.disabled = false;
   }
 
+  function setPick(btn, value) {
+    const { ref } = btn.dataset;
+    if (value) picks.set(ref, value);
+    else picks.delete(ref);
+    if (value) btn.dataset.r = String(value);
+    else delete btn.dataset.r;
+    $('.wl-badge', btn).textContent = value ? String(value) : '';
+    btn.setAttribute('aria-pressed', value ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${btn.dataset.title}${value ? `, noté ${value} sur 10` : ''}`);
+    refresh();
+  }
+
+  // Premier toucher : 7/10 tout de suite, et le curseur s'ouvre pour nuancer.
   function toggle(btn) {
     const { ref } = btn.dataset;
-    const to = NEXT[picks.get(ref)];
-    if (to) picks.set(ref, to);
-    else picks.delete(ref);
-    if (to) btn.dataset.r = String(to);
-    else delete btn.dataset.r;
-    btn.setAttribute('aria-pressed', to ? 'true' : 'false');
-    btn.classList.remove('pop');
-    void btn.offsetWidth;
-    if (to) btn.classList.add('pop');
-    refresh();
+    const fresh = !picks.has(ref);
+    if (fresh) {
+      setPick(btn, START);
+      btn.classList.remove('pop');
+      void btn.offsetWidth;
+      btn.classList.add('pop');
+    }
+    openRate(btn, { title: btn.dataset.title, value: picks.get(ref), h: { save: (v) => setPick(btn, v), clear: () => setPick(btn, null) } });
   }
 
   bindTastes($('.welcome-tastes', el), (t) => {
@@ -211,9 +223,8 @@ export async function render(el) {
     if (step === 1) return show(2);
     busy = true;
     refresh();
-    const of = (r) => [...picks].filter(([, x]) => x === r).map(([ref]) => ref);
     try {
-      const { saved, me } = await api.post('/welcome', { liked: of(1), loved: of(2), ...readTastes($('.welcome-tastes', el)) });
+      const { saved, me } = await api.post('/welcome', { rated: [...picks].map(([ref, rating]) => ({ ref, rating })), ...readTastes($('.welcome-tastes', el)) });
       state.me = me;
       toast(saved ? `Profil créé à partir de ${saved} jeu${saved > 1 ? 'x' : ''}. Voici tes premières suggestions.` : 'Profil créé. Voici tes premières suggestions.', { kind: 'ok' });
       go('#/');

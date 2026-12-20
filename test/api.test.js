@@ -36,6 +36,31 @@ test('accueil vide de goûts : des tendances, rien « pour toi »', async () => 
   assert.ok(!json.rows.some((r) => r.id === 'for-you'));
 });
 
+test("accueil en flux : les rangées arrivent une à une, les mêmes que l'accueil complet", async () => {
+  const full = (await tom.get('/home')).json;
+  const res = await tom.get('/home/stream');
+  assert.equal(res.status, 200);
+  const events = res.events();
+  assert.equal(events.at(-1).type, 'done');
+  assert.ok(events.some((e) => e.type === 'meta'));
+  assert.equal(events.find((e) => e.type === 'hero')?.hero.id, full.hero.id);
+  const rows = events.filter((e) => e.type === 'row').sort((a, b) => a.order - b.order).map((e) => e.row.id);
+  assert.deepEqual(rows, full.rows.map((r) => r.id));
+});
+
+test('fiche en trois temps : le cœur seul, puis les captures, puis les jeux proches', async () => {
+  const gid = id('Hades');
+  const full = (await tom.get(`/game/${gid}`)).json;
+  const lite = (await tom.get(`/game/${gid}?lite=1`)).json;
+  assert.equal(lite.title, full.title);
+  assert.deepEqual([lite.screenshots, lite.series, lite.similar, lite.trailer], [[], [], [], null]);
+  const extras = (await tom.get(`/game/${gid}/extras`)).json;
+  assert.deepEqual(extras.screenshots, full.screenshots);
+  assert.deepEqual(extras.series.map((c) => c.id), full.series.map((c) => c.id));
+  assert.deepEqual((await tom.get(`/game/${gid}/similar`)).json.similar.map((c) => c.id), full.similar.map((c) => c.id));
+  assert.equal((await tom.get('/game/abc/extras')).status, 400);
+});
+
 test('premiers pas : univers, machines et jeux aimés créent le profil', async () => {
   const w = (await lea.get('/welcome?themes=story-rich,exploration&genres=adventure')).json;
   assert.ok(w.items.length > 10);
@@ -178,7 +203,7 @@ test('import CSV et export', async () => {
   assert.equal(done.imported, 2);
   assert.equal(done.missingCount, 1);
   const exp = (await tom.get('/me/export')).json;
-  assert.ok(exp.marks.some((m) => m.title === 'Celeste' && m.rating === 2));
+  assert.ok(exp.marks.some((m) => m.title === 'Celeste' && m.rating === 9));
 });
 
 test('administration : réservée, et la clé RAWG ne ressort jamais', async () => {

@@ -1,10 +1,12 @@
 // Fiche d'un jeu : un panneau plein écran par-dessus la vue en cours (qui reste en place dessous).
 import { api } from '../api.js';
 import { state, go } from '../state.js';
-import { esc, img, icon, $, vote, nf, hours, yearOf, press, usd, toastError } from '../ui.js';
+import { esc, img, icon, $, vote, nf, hours, yearOf, press, usd, toastError, fadeIn, machines } from '../ui.js';
 import { cfg } from '../config.js';
 import { genreLabel, tagLabel, themesOf, THEMES } from '../vocab.js';
-import { marks, row, bindRows, openTrailer, openShots, ambient, openShare, openListPicker } from '../components.js';
+import { marks, row, rowSkeleton, bindRows, openTrailer, openShots, ambient, openShare, openListPicker } from '../components.js';
+import { takeGame } from '../prefetch.js';
+import { rating } from '../rate.js';
 import { startSearch } from './home.js';
 import { extras, follow, bindExtras, warnings } from '../game-extras.js';
 
@@ -75,8 +77,9 @@ export async function open(sheet, id, { canGoBack = false } = {}) {
   setInert(true);
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Fiche du jeu">
       <button type="button" class="icon-btn sheet-close" aria-label="Fermer la fiche">${icon('x')}</button>
-      <div class="sheet-body" aria-busy="true"><div class="sheet-skeleton"></div></div>
+      <div class="sheet-body" aria-busy="true">${instant(state.seen.get(id))}</div>
     </div>`;
+  fadeIn(sheet);
   requestAnimationFrame(() => sheet.classList.add('open'));
   $('.sheet-close', sheet).addEventListener('click', leave);
   pullToClose($('.sheet', sheet));
@@ -85,9 +88,15 @@ export async function open(sheet, id, { canGoBack = false } = {}) {
   };
   $('.sheet-close', sheet).focus();
 
+  // Le cœur de la fiche, les captures et les jeux proches partent ensemble ; chacun s'affiche à son arrivée.
+  const core = takeGame(id);
+  const extrasP = api.get(`/game/${id}/extras`);
+  const similarP = api.get(`/game/${id}/similar`);
+  extrasP.catch(() => {});
+  similarP.catch(() => {});
   let d;
   try {
-    d = await api.get(`/game/${id}`);
+    d = await core;
   } catch (err) {
     if (current !== key) return;
     $('.sheet-body', sheet).innerHTML = `<div class="empty"><h2>Fiche indisponible</h2><p>${esc(err.message)}</p></div>`;
@@ -95,6 +104,56 @@ export async function open(sheet, id, { canGoBack = false } = {}) {
   }
   if (current !== key) return;
   paint(sheet, d);
+  fill($('.sheet-body', sheet), d, key, extrasP, similarP);
+}
+
+/** Le haut de la fiche, tout de suite : titre et image déjà connus par la liste d'où l'on vient. */
+function instant(h) {
+  if (!h) return '<div class="sheet-skeleton"></div>';
+  const facts = [yearOf(h), machines(h, 3)].filter(Boolean);
+  return `<section class="hero">
+    ${heroArt(h.image)}
+    <div class="hero-inner"><h1 class="hero-title">${esc(h.title)}</h1><p class="meta">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}${press(h.metacritic)}</p></div>
+  </section>`;
+}
+
+/** Grande image avec, derrière, la vignette déjà en cache : pas de trou en attendant la version nette. */
+const heroArt = (path) =>
+  `<div class="hero-art blurup" ${path ? `style="--ph:url('${img(path, 'tile')}')"` : ''} aria-hidden="true">${path ? `<img data-fade src="${img(path, 'wide')}" alt="" fetchpriority="high">` : ''}</div>`;
+
+const shotsHtml = (d) =>
+  d.screenshots.length
+    ? `<div class="shots" role="group" aria-label="Captures d'écran">${d.screenshots.slice(0, 5).map((s, i) => `<button type="button" data-shot="${i}" aria-label="Agrandir la capture ${i + 1}"><img src="${img(s, 'card')}" alt="" loading="lazy">${i === 4 && d.screenshots.length > 5 ? `<span>+${d.screenshots.length - 5}</span>` : ''}</button>`).join('')}</div>`
+    : '';
+
+/** Range captures, vidéo, série et jeux proches à leur place quand le serveur les envoie. */
+function fill(body, d, key, extrasP, similarP) {
+  const live = () => current === key && body.isConnected;
+  const swap = (slot, html) => {
+    const el = $(`[data-slot="${slot}"]`, body);
+    if (el) el.outerHTML = html;
+  };
+  extrasP.then(
+    (x) => {
+      if (!live()) return;
+      Object.assign(d, { screenshots: x.screenshots, trailer: x.trailer, series: x.series });
+      if (x.trailer) $('.hero-actions', body)?.insertAdjacentHTML('afterbegin', `<button type="button" class="btn btn-lamp" data-trailer>${icon('play')}<span>Voir la vidéo</span></button>`);
+      swap('shots', shotsHtml(d));
+      swap('series', row({ id: 'series', title: 'Dans la même série', hint: "Dans l'ordre de sortie", items: d.series }));
+      // Jeu sans image de couverture : une capture fait l'affaire.
+      if (!(d.image || d.art) && x.screenshots[0]) {
+        const art = $('.hero-art', body);
+        art.outerHTML = heroArt(x.screenshots[0]);
+        fadeIn(body);
+        ambient(x.screenshots[0]);
+      }
+    },
+    () => live() && (swap('shots', ''), swap('series', ''))
+  );
+  similarP.then(
+    (x) => live() && swap('similar', row({ id: 'similar', title: 'Dans la même veine', hint: 'Mêmes thèmes, mêmes genres', items: x.similar })),
+    () => live() && swap('similar', '')
+  );
 }
 
 const ESRB = { everyone: 'Tout public', 'everyone-10-plus': 'Dès 10 ans', teen: 'Dès 13 ans', mature: 'Dès 17 ans', 'adults-only': 'Adultes' };
@@ -112,21 +171,17 @@ function paint(sheet, d) {
 
   body.innerHTML = `
     <section class="hero">
-      <div class="hero-art" aria-hidden="true">${art ? `<img src="${img(art, 'wide')}" alt="">` : ''}</div>
+      ${heroArt(art)}
       <div class="hero-inner">
         <h1 class="hero-title">${esc(d.title)}</h1>
         <p class="meta">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}${studios ? `<span>par ${studios}</span>` : ''}${press(d.metacritic)}</p>
         <p class="hero-genres">${d.genres.map((g) => `<span class="chip chip-static">${esc(genreLabel(g))}</span>`).join('')}</p>
         <div class="hero-actions">
-          ${d.trailer ? `<button type="button" class="btn btn-lamp" data-trailer>${icon('play')}<span>Voir la vidéo</span></button>` : ''}
           ${marks(d, { set: ['wishlist', 'played'], variant: 'full' })}
           <button type="button" class="mark" data-lists aria-haspopup="dialog">${icon('listadd')}<span>Listes${d.lists.some((l) => l.has) ? ` <small>(${d.lists.filter((l) => l.has).length})</small>` : ''}</span></button>
           <button type="button" class="mark" data-share aria-haspopup="dialog">${icon('share')}<span>Partager</span></button>
         </div>
-        <div class="hero-rate">
-          <span class="hero-rate-label">Ton avis</span>
-          ${marks(d, { set: ['love', 'like', 'dislike'], variant: 'full' })}
-        </div>
+        <div class="hero-rate">${rating(d)}</div>
       </div>
     </section>
     <div class="sheet-grid">
@@ -134,11 +189,7 @@ function paint(sheet, d) {
         ${pitch?.pitch ? `<aside class="why"><p class="why-label">Pourquoi pour toi${pitch.score ? ` <span>${pitch.score} %</span>` : ''}</p><p>${esc(pitch.pitch)}</p></aside>` : ''}
         ${warnings(d)}
         ${extras(d)}
-        ${
-          d.screenshots.length
-            ? `<div class="shots" role="group" aria-label="Captures d'écran">${d.screenshots.slice(0, 5).map((s, i) => `<button type="button" data-shot="${i}" aria-label="Agrandir la capture ${i + 1}"><img src="${img(s, 'card')}" alt="" loading="lazy">${i === 4 && d.screenshots.length > 5 ? `<span>+${d.screenshots.length - 5}</span>` : ''}</button>`).join('')}</div>`
-            : ''
-        }
+        <div data-slot="shots"></div>
         <section class="about-game"><h2 class="h-small">Présentation</h2>
           <div class="overview clamp" data-overview ${d.overview ? 'lang="en"' : ''}>${paragraphs(d.overview || 'Pas de présentation disponible pour ce jeu.')}</div>
           <p class="form-actions"><button type="button" class="link" data-more hidden>Lire la suite</button>${d.canTranslate ? `<button type="button" class="link" data-translate>${icon('lang')} Traduire</button>` : ''}</p>
@@ -164,12 +215,13 @@ function paint(sheet, d) {
         </p>
       </aside>
     </div>
-    ${row({ id: 'series', title: 'Dans la même série', hint: "Dans l'ordre de sortie", items: d.series })}
-    ${row({ id: 'similar', title: 'Dans la même veine', hint: 'Mêmes thèmes, mêmes genres', items: d.similar })}
+    ${d.seriesCount > 0 ? `<div data-slot="series">${rowSkeleton(6)}</div>` : ''}
+    <div data-slot="similar">${rowSkeleton()}</div>
     <div class="sheet-cta">
       <button type="button" class="btn btn-ghost" data-like-this>${icon('search')}<span>Trouver des jeux comme celui-ci</span></button>
     </div>`;
 
+  fadeIn(body);
   if (art) ambient(art);
   bindRows(body);
   bindExtras(body, d);

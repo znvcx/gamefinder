@@ -1,19 +1,14 @@
-// Affiner ses goûts : une pile de jeux connus, que l'on trie d'un geste (ou au clavier).
+// Affiner ses goûts : une pile de jeux connus, que l'on note de 1 à 10 au curseur (ou au clavier).
 import { api } from '../api.js';
 import { state, setMark } from '../state.js';
 import { esc, img, icon, $, yearOf, toastError } from '../ui.js';
 import { genreLabel } from '../vocab.js';
 import { ambient } from '../components.js';
+import { rateControl, bindRate, setRate, burst } from '../rate.js';
+import { band } from '../score.js';
 
-const CHOICES = {
-  love: { keys: ['ArrowUp'], body: { rating: 2 } },
-  like: { keys: ['ArrowRight'], body: { rating: 1 } },
-  dislike: { keys: ['ArrowLeft'], body: { rating: -1 } },
-  // Joué, sans avis : le jeu ne sera plus suggéré, sans peser sur les goûts.
-  played: { keys: ['j', 'J'], body: { played: true } },
-  // Pas joué (ou rien à en dire) : rien n'est enregistré, le jeu ne revient simplement plus ici.
-  skip: { keys: ['ArrowDown', ' '], body: null },
-};
+// Chiffres 1 à 9, et 0 pour 10 : la note est donnée et la carte suivante arrive.
+const DIGITS = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 0: 10 };
 
 // Jeux passés, mémorisés sur cet appareil pour ne pas les reproposer.
 const skipKey = () => `gf:calib-skip:${state.me?.user.id || ''}`;
@@ -39,24 +34,38 @@ export async function render(el) {
   const shown = new Set();
   el.innerHTML = `<div class="page calib">
     <header class="calib-head">
-      <h1 class="h-page">Ton avis sur des jeux connus</h1>
-      <p class="lede">Glisse la carte, ou utilise les boutons : chaque avis affine tes suggestions. Pas joué ou pas d'avis ? Passe au suivant. Arrête quand tu veux.</p>
+      <h1 class="h-page">Note des jeux connus</h1>
+      <p class="lede">Glisse le curseur pour dire à quel point tu as aimé chaque jeu, de 1 à 10, puis valide. Pas joué ? Passe au suivant. Arrête quand tu veux.</p>
     </header>
     <div class="calib-stage">
       <div class="deck" aria-live="polite"></div>
-      <div class="calib-buttons">
-        <button type="button" class="calib-btn dislike" data-choice="dislike">${icon('down')}<span>Pas aimé</span><kbd>←</kbd></button>
-        <button type="button" class="calib-btn like" data-choice="like">${icon('up')}<span>Aimé</span><kbd>→</kbd></button>
-        <button type="button" class="calib-btn love" data-choice="love">${icon('hearted')}<span>Coup de cœur</span><kbd>↑</kbd></button>
+      <div class="calib-rate">
+        ${rateControl({ label: 'Ta note' })}
+        <button type="button" class="btn btn-lamp calib-ok" data-ok disabled>${icon('check')}<span>Valider</span><kbd>Entrée</kbd></button>
       </div>
       <div class="calib-neutral">
-        <button type="button" class="calib-pass" data-choice="skip">${icon('right')}<span>Passer<small>pas joué, ou pas d'avis</small></span><kbd>↓</kbd></button>
+        <button type="button" class="calib-pass" data-choice="skip">${icon('right')}<span>Passer<small>pas joué</small></span><kbd>↓</kbd></button>
         <button type="button" class="calib-pass" data-choice="played">${icon('played')}<span>Joué, sans avis<small>ne plus me le suggérer</small></span><kbd>J</kbd></button>
       </div>
-      <p class="calib-count"><span data-count>0</span> avis donnés. <a href="#/" class="link" data-done>Terminer</a></p>
+      <p class="calib-count"><span data-count>Aucun jeu noté pour l'instant</span>. <a href="#/" class="link" data-done>Terminer</a></p>
     </div>
   </div>`;
   const deck = $('.deck', el);
+  const box = $('.calib-rate .rate', el);
+  const ok = $('[data-ok]', el);
+  let value = null;
+  // Le curseur ne touche pas au compte : la note part quand on valide.
+  bindRate(box, { save: (v) => ((value = v), (ok.disabled = false)), clear: () => ((value = null), (ok.disabled = true)) });
+  // Une note qui change avant validation ne doit pas être ignorée parce qu'elle vaut l'ancienne.
+  box.addEventListener('input', () => delete box.dataset.saved);
+  const resetRate = () => {
+    value = null;
+    ok.disabled = true;
+    delete box.dataset.saved;
+    setRate(box, null);
+    $('input', box).value = '5';
+    box.style.setProperty('--v', 5);
+  };
 
   async function refill() {
     if (refilling || round > 5) return;
@@ -80,88 +89,57 @@ export async function render(el) {
 
   function paint() {
     const top = queue.slice(0, 3);
+    $('.calib-rate', el).hidden = !top.length;
     if (!top.length) {
       deck.innerHTML = `<div class="deck-empty"><p>Plus de jeux à proposer pour le moment.</p><a class="btn btn-lamp" href="#/">Voir mes suggestions</a></div>`;
       return;
     }
     deck.innerHTML = top
       .map(
-        (t, i) => `<article class="card${i === 0 ? ' is-top' : ''}" style="--depth:${i}" data-ref="${esc(t.ref)}" ${i === 0 ? 'tabindex="0" aria-label="' + esc(`${t.title}, ${yearOf(t)}`) + '"' : 'aria-hidden="true"'}>
+        (t, i) => `<article class="card${i === 0 ? ' is-top' : ''}" style="--depth:${i}" data-ref="${esc(t.ref)}" ${i === 0 ? 'aria-label="' + esc(`${t.title}, ${yearOf(t)}`) + '"' : 'aria-hidden="true"'}>
           <img src="${img(t.image, 'card')}" alt="" draggable="false">
           <div class="card-cap"><b>${esc(t.title)}</b><small>${esc([yearOf(t), ...t.genres.slice(0, 2).map(genreLabel)].filter(Boolean).join(', '))}</small></div>
-          <span class="stamp stamp-like">Aimé</span><span class="stamp stamp-dislike">Pas aimé</span><span class="stamp stamp-love">Coup de cœur</span><span class="stamp stamp-skip">Passé</span>
+          <span class="stamp" aria-hidden="true"></span>
         </article>`
       )
       .reverse()
       .join('');
     if (top[0].image) ambient(top[0].image);
-    bindDrag($('.card.is-top', deck));
+    $('.rate-label', box).textContent = `Ta note pour ${top[0].title}`;
   }
 
-  async function choose(choice) {
+  async function choose(choice, note = null) {
     const t = queue[0];
     const card = $('.card.is-top', deck);
     if (!t || !card || card.classList.contains('gone')) return;
-    card.classList.add('gone', `gone-${choice}`);
+    if (choice === 'rate') {
+      const stamp = $('.stamp', card);
+      stamp.textContent = `${note}/10`;
+      stamp.dataset.band = band(note);
+      card.classList.add('stamped');
+      if (note === 10) burst($('input', box));
+    }
+    card.classList.add('gone', `gone-${choice === 'rate' ? (note >= 6 ? 'up' : 'down') : choice}`);
     queue.shift();
-    setTimeout(paint, 280);
+    resetRate();
+    setTimeout(paint, 320);
     if (queue.length < 6) refill().catch(() => {});
     if (choice === 'skip') {
       skipped.add(t.ref);
       saveSkipped(skipped);
+      return;
     }
-    if (CHOICES[choice].body) {
-      count++;
-      $('[data-count]', el).textContent = String(count);
-      try {
-        const { mark } = await api.put(`/marks/${t.id}`, CHOICES[choice].body);
-        setMark(t.ref, mark);
-      } catch (err) {
-        toastError(err);
-      }
+    count++;
+    $('[data-count]', el).textContent = `${count} jeu${count > 1 ? 'x' : ''} noté${count > 1 ? 's' : ''}`;
+    try {
+      const { mark } = await api.put(`/marks/${t.id}`, choice === 'rate' ? { rating: note } : { played: true });
+      setMark(t.ref, mark);
+    } catch (err) {
+      toastError(err);
     }
   }
 
-  function bindDrag(card) {
-    if (!card) return;
-    let x0 = 0;
-    let y0 = 0;
-    let dx = 0;
-    let dy = 0;
-    let dragging = false;
-    const verdict = () => (Math.abs(dx) > Math.abs(dy) ? (dx > 90 ? 'like' : dx < -90 ? 'dislike' : null) : dy < -90 ? 'love' : dy > 90 ? 'skip' : null);
-    card.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      x0 = e.clientX;
-      y0 = e.clientY;
-      card.setPointerCapture(e.pointerId);
-      card.classList.add('dragging');
-    });
-    card.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      dx = e.clientX - x0;
-      dy = e.clientY - y0;
-      card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`;
-      card.dataset.hint = verdict() || '';
-    });
-    const end = () => {
-      if (!dragging) return;
-      dragging = false;
-      card.classList.remove('dragging');
-      const v = verdict();
-      if (v) {
-        card.style.transform = '';
-        choose(v);
-      } else {
-        card.style.transform = '';
-        card.dataset.hint = '';
-      }
-      dx = dy = 0;
-    };
-    card.addEventListener('pointerup', end);
-    card.addEventListener('pointercancel', end);
-  }
-
+  ok.addEventListener('click', () => value && choose('rate', value));
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-choice]');
     if (b) choose(b.dataset.choice);
@@ -169,13 +147,35 @@ export async function render(el) {
   const onKey = (e) => {
     // Alt+← (retour), Ctrl+V… ne sont pas des avis ; une fiche ou une fenêtre ouverte par-dessus non plus.
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-    if (document.body.classList.contains('sheet-open') || document.querySelector('dialog[open]')) return;
-    if (e.target.closest?.('input, textarea, select')) return;
-    if (e.key === ' ' && e.target.closest?.('button, a')) return;
-    const c = Object.entries(CHOICES).find(([, v]) => v.keys.includes(e.key));
-    if (c) {
+    if (document.body.classList.contains('sheet-open') || document.querySelector('dialog[open], .rate-pop')) return;
+    if (e.target.closest?.('textarea, select, input:not([type=range])')) return;
+    if (e.key in DIGITS) {
       e.preventDefault();
-      choose(c[0]);
+      return choose('rate', DIGITS[e.key]);
+    }
+    if (e.key === 'Enter' && value && !e.target.closest?.('button, a')) {
+      e.preventDefault();
+      return choose('rate', value);
+    }
+    // Flèches gauche et droite : le curseur, même sans l'avoir sélectionné.
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.matches?.('input[type=range]')) {
+      e.preventDefault();
+      const input = $('input', box);
+      const from = box.classList.contains('rate-empty') ? 5 : Number(input.value);
+      const v = Math.min(10, Math.max(1, from + (e.key === 'ArrowRight' ? 1 : -1)));
+      input.value = String(v);
+      setRate(box, v);
+      value = v;
+      ok.disabled = false;
+      return;
+    }
+    if (e.key === 'ArrowDown' || (e.key === ' ' && !e.target.closest?.('button, a, input'))) {
+      e.preventDefault();
+      return choose('skip');
+    }
+    if (e.key === 'j' || e.key === 'J') {
+      e.preventDefault();
+      choose('played');
     }
   };
   document.addEventListener('keydown', onKey);

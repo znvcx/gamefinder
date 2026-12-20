@@ -17,6 +17,7 @@ import { neighbours } from '../services/suggest.js';
 import { pricesFor, topDeals, pricesEnabled } from '../services/prices.js';
 import { enginesFor, callChain } from '../services/engines.js';
 import { cached } from '../lib/cached.js';
+import { isRating, LOVED, LIKED, DISLIKED } from '../../public/js/score.js';
 import { tagLabel, THEMES } from '../../public/js/vocab.js';
 
 export const router = Router();
@@ -41,8 +42,12 @@ export function oneEdition(list) {
 
 // ---------------------------------------------------------------- accueil
 
-router.get('/home', async (req, res) => {
-  const user = req.user;
+/**
+ * Construit l'accueil et annonce chaque morceau dès qu'il est prêt (méta, rangées, « à la une »),
+ * pour que la page s'affiche au fil de l'eau au lieu d'attendre la rangée la plus lente.
+ * Chaque rangée porte son rang (`order`) : l'interface la replace au bon endroit.
+ */
+async function buildHome(user, emit) {
   const profile = buildProfile(user);
   const marks = marksMap(user.id);
   const machines = expandPlatforms(userPlatforms(user));
@@ -53,47 +58,95 @@ router.get('/home', async (req, res) => {
   const safe = limited ? { genres: 'family' } : null;
   const none = () => [];
   const byTaste = (list, weight = 2.5) => list.map((c) => ({ c, s: quality(c) + tasteScore(c, profile) * weight + Math.log10(Math.max(1, c.added)) * 0.4 })).sort((a, b) => b.s - a.s).map((x) => x.c);
-
-  const theme = favourites(profile).themes[0];
-  // Une première liste qui échoue (clé absente, RAWG en panne) est remontée : mieux vaut une explication qu'un accueil vide.
-  const trend = safe ? await discover({ ...safe, ordering: '-added' }) : await trending();
-  const [near, soonList, best, gems] = await Promise.all([
-    neighbours(profile),
-    upcoming().catch(none),
-    acclaimed().catch(none),
-    discover({ ...(theme ? { tags: theme } : {}), ...safe, metacritic: '78,100', ordering: 'added' }, 1, 3 * 86_400).catch(none),
-  ]);
-
-  const forYou = [...near.tally.values()]
-    .filter((x) => fresh(x.c))
-    .map((x) => ({ c: x.c, s: x.hits * 1.1 + quality(x.c) * 0.8 + tasteScore(x.c, profile) * 2.4 }))
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.c);
-  const top = new Set(forYou.slice(0, 8).map(ref));
-  const because = near.first && near.first.list.filter((c) => fresh(c) && !top.has(ref(c)));
-  const soon = byTaste(soonList.filter(hide), 3).slice(0, 20).map((c) => ({ ...c, soon: c.date })).sort((a, b) => a.soon.localeCompare(b.soon));
   const stored = (m) => ({ ...m.game, id: m.game_id });
+  const theme = favourites(profile).themes[0];
 
-  const rows = [
-    { id: 'playing', own: true, title: 'Reprendre', hint: 'Tes parties en cours', items: progressList(user.id).filter((s) => s.progress.state === 'playing').map(({ progress, ...s }) => s) },
-    { id: 'for-you', min: 4, title: 'Pour toi', hint: profile.rated ? "D'après les jeux que tu as aimés" : "D'après les univers que tu as choisis", items: knows(profile) ? forYou : [] },
-    { id: 'wishlist', own: true, title: 'À jouer', hint: 'Ta liste', items: profile.lists.wishlist.filter((m) => m.game).map(stored) },
-    { id: 'trending', title: limited ? 'Pour toute la famille' : 'On en parle en ce moment', hint: limited ? '' : 'Les sorties récentes les plus suivies', items: trend.filter(fresh) },
-    { id: 'because', min: 5, title: near.first ? `Parce que tu as aimé ${near.first.mark.game.title}` : '', items: because || [] },
-    { id: 'soon', min: 4, title: 'Bientôt', hint: 'Les prochaines sorties, selon tes goûts', items: soon },
-    { id: 'gems', min: 5, title: theme ? `Pépites méconnues : ${tagLabel(theme).toLowerCase()}` : 'Pépites méconnues', hint: 'Saluées par la presse, encore peu jouées', items: byTaste(gems.filter((c) => fresh(c) && c.added >= 20), 2) },
-    { id: 'best', min: 5, title: 'Les incontournables', hint: 'Ceux que tout le monde cite', items: byTaste(best.filter(fresh), 1.5) },
-  ];
-  const shown = rows
-    .map(({ own, min = 1, ...r }) => ({ ...r, items: withMarks(oneEdition(own ? forAge(r.items, user) : forSuggestions(r.items, user)).slice(0, 20), marks), min }))
-    .filter((r) => r.items.length >= r.min)
-    .map(({ min, ...r }) => r);
+  emit({ type: 'meta', profile: { rated: profile.rated, known: knows(profile) }, stalled: forAge(stalled(user.id), user) });
 
-  // À la une : le meilleur jeu « pour toi », sinon la sortie du moment.
-  const pick = shown.find((r) => r.id === 'for-you')?.items[0] || shown.find((r) => r.id === 'trending')?.items[0];
-  const d = pick && (await getGame(pick.id).catch(() => null));
-  const hero = pick ? { ...pick, overview: d?.overview?.slice(0, 600) || '', developers: d?.developers || [], reason: shown.some((r) => r.id === 'for-you') ? 'forYou' : 'trending' } : null;
-  res.json({ hero, rows: shown, profile: { rated: profile.rated, known: knows(profile) }, stalled: forAge(stalled(user.id), user) });
+  // Tout part en même temps. Une première liste qui échoue (clé absente, RAWG en panne) est remontée : mieux vaut une explication qu'un accueil vide.
+  const trendP = safe ? discover({ ...safe, ordering: '-added' }) : trending();
+  const nearP = neighbours(profile);
+  const soonP = upcoming().catch(none);
+  const bestP = acclaimed().catch(none);
+  const gemsP = discover({ ...(theme ? { tags: theme } : {}), ...safe, metacritic: '78,100', ordering: 'added' }, 1, 3 * 86_400).catch(none);
+  [trendP, nearP].forEach((p) => p.catch(() => {}));
+
+  /** Filtre, borne et annonce une rangée ; renvoie la rangée, ou null si elle est trop courte pour valoir l'affichage. */
+  const publish = (order, { own, min = 1, ...r }) => {
+    const items = withMarks(oneEdition(own ? forAge(r.items, user) : forSuggestions(r.items, user)).slice(0, 20), marks);
+    if (items.length < min) return null;
+    const row = { ...r, items };
+    emit({ type: 'row', order, row });
+    return row;
+  };
+
+  publish(0, { id: 'playing', own: true, title: 'Reprendre', hint: 'Tes parties en cours', items: progressList(user.id).filter((s) => s.progress.state === 'playing').map(({ progress, ...s }) => s) });
+  publish(2, { id: 'wishlist', own: true, title: 'À jouer', hint: 'Ta liste', items: profile.lists.wishlist.filter((m) => m.game).map(stored) });
+
+  const steps = {
+    forYou: nearP.then((near) => {
+      const forYou = [...near.tally.values()]
+        .filter((x) => fresh(x.c))
+        .map((x) => ({ c: x.c, s: x.hits * 1.1 + quality(x.c) * 0.8 + tasteScore(x.c, profile) * 2.4 }))
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.c);
+      const top = new Set(forYou.slice(0, 8).map(ref));
+      const because = near.first && near.first.list.filter((c) => fresh(c) && !top.has(ref(c)));
+      const row = publish(1, { id: 'for-you', min: 4, title: 'Pour toi', hint: profile.rated ? "D'après les jeux que tu as aimés" : "D'après les univers que tu as choisis", items: knows(profile) ? forYou : [] });
+      publish(4, { id: 'because', min: 5, title: near.first ? `Parce que tu as aimé ${near.first.mark.game.title}` : '', items: because || [] });
+      return row;
+    }),
+    trending: trendP.then((trend) => publish(3, { id: 'trending', title: limited ? 'Pour toute la famille' : 'On en parle en ce moment', hint: limited ? '' : 'Les sorties récentes les plus suivies', items: trend.filter(fresh) })),
+    soon: soonP.then((list) => {
+      const items = byTaste(list.filter(hide), 3).slice(0, 20).map((c) => ({ ...c, soon: c.date })).sort((a, b) => a.soon.localeCompare(b.soon));
+      return publish(5, { id: 'soon', min: 4, title: 'Bientôt', hint: 'Les prochaines sorties, selon tes goûts', items });
+    }),
+    gems: gemsP.then((list) => publish(6, { id: 'gems', min: 5, title: theme ? `Pépites méconnues : ${tagLabel(theme).toLowerCase()}` : 'Pépites méconnues', hint: 'Saluées par la presse, encore peu jouées', items: byTaste(list.filter((c) => fresh(c) && c.added >= 20), 2) })),
+    best: bestP.then((list) => publish(7, { id: 'best', min: 5, title: 'Les incontournables', hint: 'Ceux que tout le monde cite', items: byTaste(list.filter(fresh), 1.5) })),
+  };
+
+  // À la une : le meilleur jeu « pour toi » (attendu seulement si on connaît les goûts), sinon la sortie du moment.
+  const heroStep = (async () => {
+    const forYouRow = knows(profile) ? await steps.forYou.catch(() => null) : null;
+    const row = forYouRow || (await steps.trending.catch(() => null));
+    if (row?.items[0]) emit({ type: 'hero', hero: { ...row.items[0], reason: forYouRow ? 'forYou' : 'trending' } });
+  })();
+
+  const settled = await Promise.allSettled([...Object.values(steps), heroStep]);
+  const failed = settled.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
+router.get('/home', async (req, res) => {
+  const rows = [];
+  let hero = null;
+  let meta = {};
+  await buildHome(req.user, (e) => {
+    if (e.type === 'row') rows.push(e);
+    else if (e.type === 'hero') hero = e.hero;
+    else if (e.type === 'meta') meta = e;
+  });
+  res.json({ hero, rows: rows.sort((a, b) => a.order - b.order).map((e) => e.row), profile: meta.profile, stalled: meta.stalled });
+});
+
+/** Même accueil, en flux : une ligne JSON par morceau, envoyée dès qu'il est prêt. */
+router.get('/home/stream', async (req, res) => {
+  res.status(200);
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
+  res.flushHeaders();
+  const send = (obj) => {
+    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
+  };
+  try {
+    await buildHome(req.user, send);
+    send({ type: 'done' });
+  } catch (err) {
+    const status = err.status || 500;
+    if (!err.status) console.error('[accueil]', err);
+    send({ type: 'error', status, message: err.status ? err.message : "L'accueil n'a pas pu se charger. Réessaie dans un instant." });
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
 });
 
 /** Bonnes affaires, celles qui collent aux goûts d'abord. À part de l'accueil, qui ne les attend pas. */
@@ -114,32 +167,55 @@ export async function allowedGame(user, id) {
   return d;
 }
 
+/**
+ * Fiche en trois temps, pour s'afficher sans attendre les volets lents de RAWG :
+ * `?lite=1` renvoie le cœur (texte, avis, listes, prix à venir), `/extras` les captures, la vidéo et la série,
+ * `/similar` les jeux proches. Sans `lite`, tout d'un bloc.
+ */
+const seriesOf = (extras, user, marks) => withMarks(forAge(extras.series, user).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')), marks);
+
+const similarOf = async (d, extras, user, marks, profile) => {
+  const near = await similarTo(d, 30).catch(() => []);
+  const series = new Set(extras.series.map((c) => c.id));
+  return withMarks(oneEdition(forSuggestions(near.filter((c) => !series.has(c.id) && !profile.disliked.has(ref(c))), user)).slice(0, 18), marks);
+};
+
 router.get('/game/:id', async (req, res) => {
   const id = parseId(req.params.id);
   const d = await allowedGame(req.user, id);
   const profile = buildProfile(req.user);
   const marks = marksMap(req.user.id);
-  const [extras, near] = await Promise.all([gameExtras(d), similarTo(d, 30).catch(() => [])]);
-  const series = new Set(extras.series.map((c) => c.id));
   const lists = q.all(
     `SELECT l.uuid, l.name, EXISTS (SELECT 1 FROM list_items i WHERE i.list_id = l.id AND i.game_id = ?) AS has
      FROM lists l WHERE l.user_id = ? ORDER BY l.updated_at DESC`,
     id,
     req.user.id
   );
-  res.json({
+  const core = {
     ...d,
-    ...extras,
-    series: withMarks(forAge(extras.series, req.user).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')), marks),
     ref: ref(d),
     mark: markOf(marks.get(ref(d))),
     affinity: knows(profile) ? Math.round(tasteScore(d, profile) * 100) : null,
     warnings: limitHits(d, userLimits(req.user)),
     progress: progressOf(req.user.id, id),
     lists: lists.map((l) => ({ id: l.uuid, name: l.name, has: !!l.has })),
-    similar: withMarks(oneEdition(forSuggestions(near.filter((c) => !series.has(c.id) && !profile.disliked.has(ref(c))), req.user)).slice(0, 18), marks),
     canTranslate: !!d.overview && enginesFor(req.user).chain.length > 0,
-  });
+  };
+  if (req.query.lite) return res.json({ ...core, screenshots: [], trailer: null, series: [], similar: [] });
+  const extras = await gameExtras(d);
+  res.json({ ...core, ...extras, series: seriesOf(extras, req.user, marks), similar: await similarOf(d, extras, req.user, marks, profile) });
+});
+
+router.get('/game/:id/extras', async (req, res) => {
+  const d = await allowedGame(req.user, parseId(req.params.id));
+  const extras = await gameExtras(d);
+  res.json({ screenshots: extras.screenshots, trailer: extras.trailer, series: seriesOf(extras, req.user, marksMap(req.user.id)) });
+});
+
+router.get('/game/:id/similar', async (req, res) => {
+  const d = await allowedGame(req.user, parseId(req.params.id));
+  const [extras, profile] = [await gameExtras(d), buildProfile(req.user)];
+  res.json({ similar: await similarOf(d, extras, req.user, marksMap(req.user.id), profile) });
 });
 
 /** Présentation traduite (RAWG n'a que l'anglais) : une fois par jeu et par langue, gardée trois mois. */
@@ -236,8 +312,10 @@ router.get('/welcome', async (req, res) => {
 // Enregistre d'un coup les univers, les machines et les jeux choisis à l'accueil.
 router.post('/welcome', async (req, res) => {
   rateLimit(`welcome:${req.user.id}`, 10, 60_000, 'Doucement : réessaie dans une minute.');
+  // rated : [{ ref, rating }] avec une note sur 10 ; loved et liked (simples listes) restent acceptés.
   const pick = (list, rating) => (Array.isArray(list) ? list.map(parseRef).filter(Boolean).map((id) => ({ id, rating })) : []);
-  const items = [...pick(req.body.loved, 2), ...pick(req.body.liked, 1)];
+  const rated = (Array.isArray(req.body.rated) ? req.body.rated : []).map((r) => ({ id: parseRef(r?.ref), rating: r?.rating })).filter((r) => r.id && isRating(r.rating));
+  const items = [...rated, ...pick(req.body.loved, 9), ...pick(req.body.liked, 7)];
   if (items.length > 120) throw new HttpError(400, 'Trop de jeux à la fois.');
   const ready = await pool(items, 6, async (it) => {
     await ensureGame(it.id);
@@ -272,9 +350,9 @@ router.get('/calibrate', async (req, res) => {
 const LISTS = {
   wishlist: 'm.wishlist = 1',
   played: 'm.played = 1',
-  loved: 'm.rating = 2',
-  liked: 'm.rating = 1',
-  disliked: '(m.rating = -1 OR m.hidden = 1)',
+  loved: `m.rating >= ${LOVED}`,
+  liked: `m.rating BETWEEN ${LIKED} AND ${LOVED - 1}`,
+  disliked: `(m.rating <= ${DISLIKED} OR m.hidden = 1)`,
 };
 
 const COUNTS_SQL = `SELECT ${Object.entries(LISTS)

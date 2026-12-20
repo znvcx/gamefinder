@@ -146,25 +146,50 @@ function noRawg(me) {
 const skeletonRows = () =>
   [0, 1].map(() => `<section class="row skeleton"><header class="row-head"><h2>&nbsp;</h2></header><div class="row-track">${'<span class="poster"><span class="poster-frame"></span></span>'.repeat(8)}</div></section>`).join('');
 
+/**
+ * L'accueil se construit au fil de l'eau : chaque rangée s'affiche dès que le serveur l'envoie
+ * (à sa place, d'après son rang), sans attendre la plus lente. Les images, elles, se chargent
+ * d'elles-mêmes à l'approche de l'écran.
+ */
 async function loadHome(el) {
-  const data = await api.get('/home');
   const rows = $('.rows', el);
-  if (!rows) return;
-  rows.removeAttribute('aria-busy');
-  rows.innerHTML = data.rows.map(row).join('') || '<p class="empty-inline">Rien à afficher pour le moment.</p>';
-  if (data.hero) paintFeature(el, data.hero);
-  paintStalled(el, data.stalled || []);
-  if (cfg('features.enablePrices') !== false) loadDeals(rows).catch(() => {});
-}
-
-/** Les bonnes affaires arrivent après le reste : CheapShark est plus lent, l'accueil ne l'attend pas. */
-async function loadDeals(rows) {
-  const { items } = await api.get('/deals');
-  if (!items.length || !rows.isConnected) return;
-  const html = row({ id: 'deals', title: 'Bonnes affaires', hint: 'Des jeux bien notés, en promo sur PC', items: items.slice(0, 20) });
-  const after = $('[data-row=wishlist]', rows) || $('[data-row=for-you]', rows) || rows.firstElementChild;
-  if (after?.classList.contains('row')) after.insertAdjacentHTML('afterend', html);
-  else rows.innerHTML = html;
+  const alive = () => rows.isConnected;
+  const place = (order, html) => {
+    if (!alive() || !html) return;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const node = tpl.content.firstElementChild;
+    node.dataset.order = order;
+    const sorted = [...rows.querySelectorAll(':scope > .row[data-order]')];
+    rows.insertBefore(node, sorted.find((r) => Number(r.dataset.order) > order) || rows.querySelector(':scope > .skeleton'));
+  };
+  const finish = () => {
+    if (!alive()) return;
+    rows.removeAttribute('aria-busy');
+    rows.querySelectorAll(':scope > .skeleton').forEach((n) => n.remove());
+  };
+  let error = null;
+  if (cfg('features.enablePrices') !== false) {
+    // Les bonnes affaires arrivent quand elles arrivent : CheapShark est plus lent, rien ne l'attend.
+    api
+      .get('/deals')
+      .then(({ items }) => items.length && place(2.5, row({ id: 'deals', title: 'Bonnes affaires', hint: 'Des jeux bien notés, en promo sur PC', items: items.slice(0, 20) })))
+      .catch(() => {});
+  }
+  await api.stream(
+    '/home/stream',
+    undefined,
+    (e) => {
+      if (!alive()) return;
+      if (e.type === 'row') place(e.order, row(e.row));
+      else if (e.type === 'hero') paintFeature(el, e.hero);
+      else if (e.type === 'meta') paintStalled(el, e.stalled || []);
+      else if (e.type === 'error') error = e;
+    }
+  );
+  finish();
+  if (error && alive() && !rows.querySelector('.row')) rows.innerHTML = `<p class="empty-inline">${esc(error.message)}</p>`;
+  else if (alive() && !rows.querySelector('.row')) rows.innerHTML = '<p class="empty-inline">Rien à afficher pour le moment.</p>';
 }
 
 function paintFeature(el, h) {

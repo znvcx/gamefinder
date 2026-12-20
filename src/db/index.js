@@ -14,6 +14,23 @@ const REQUIRED_COLUMNS = {
 };
 
 function applyMigrations(conn) {
+  // 0.2.0 : les avis passent de trois valeurs (-1, 1, 2) à une note sur 10. SQLite ne sait pas changer une
+  // contrainte : la table est reconstruite, et chaque ancien avis prend une note équivalente (3, 7 ou 9).
+  const marks = conn.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'marks'").get();
+  if (marks?.sql.includes('IN (-1, 1, 2)')) {
+    conn.exec('BEGIN');
+    try {
+      conn.exec('ALTER TABLE marks RENAME TO marks_v1; DROP INDEX IF EXISTS marks_user;');
+      conn.exec(SCHEMA_SQL);
+      conn.exec(`INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at)
+        SELECT user_id, game_id, played, CASE rating WHEN 2 THEN 9 WHEN 1 THEN 7 WHEN -1 THEN 3 END, wishlist, hidden, updated_at FROM marks_v1;
+        DROP TABLE marks_v1;`);
+      conn.exec('COMMIT');
+    } catch (err) {
+      conn.exec('ROLLBACK');
+      throw err;
+    }
+  }
   conn.exec(SCHEMA_SQL);
 }
 

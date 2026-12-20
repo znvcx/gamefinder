@@ -8,6 +8,7 @@ export const state = {
   pending: null, // recherche en cours de lancement { prompt, media, parent, mode }
   pitches: new Map(), // ref → argument de la dernière recherche (affiché sur la fiche)
   companions: new Set(), // personnes cochées dans « Avec qui ? »
+  seen: new Map(), // id → ce qu'on sait déjà d'un jeu vu dans une liste (titre, image…), pour ouvrir sa fiche sans attendre
   marks: new Map(), // ref → marque connue côté client, pour garder les vues synchrones
 };
 

@@ -1,6 +1,7 @@
 // Import d'une liste de jeux : export GameFinder (JSON) ou tableau CSV avec une colonne « titre ».
 import { HttpError, norm, jsonParse, cleanText, pool } from '../lib/util.js';
 import { findGame } from '../rawg/api.js';
+import { isRating, legacyRating } from '../../public/js/score.js';
 import { ensureGame, writeMarkSync } from './marks.js';
 
 export const MAX_ENTRIES = 500;
@@ -48,12 +49,11 @@ const COLUMNS = {
   status: ['statut', 'status', 'etat', 'liste', 'list'],
 };
 
-/** Note sur une échelle quelconque → avis : 2 coup de cœur, 1 aimé, -1 pas aimé, null sans avis. */
+/** Note sur une échelle quelconque (5, 10, 20, 100) → note sur 10, ou null sans note. */
 export function ratingFrom(value, scale) {
   const v = Number(String(value).replace(',', '.'));
   if (!Number.isFinite(v) || v <= 0 || !scale) return null;
-  const f = v / scale;
-  return f >= 0.9 ? 2 : f >= 0.7 ? 1 : f <= 0.4 ? -1 : null;
+  return Math.min(10, Math.max(1, Math.round((v / scale) * 10)));
 }
 const scaleOf = (values) => {
   const max = Math.max(0, ...values.map((v) => Number(String(v).replace(',', '.'))).filter(Number.isFinite));
@@ -77,11 +77,13 @@ function fromCsv(text) {
 
 function fromExport(text) {
   const data = jsonParse(text, null);
+  // Un export de la première version donne -1, 1 ou 2 : on le traduit sur 10.
+  const note = (r) => (data?.ratingScale === 10 ? (isRating(r) ? r : null) : legacyRating(r));
   return (Array.isArray(data?.marks) ? data.marks : []).map((m) => ({
     id: Number.isInteger(m.gameId) && m.gameId > 0 ? m.gameId : null,
     title: cleanText(m.title, 160),
     year: Number(m.year) || null,
-    mark: [2, 1, -1].includes(m.rating) ? { rating: m.rating } : m.wishlist ? { wishlist: true } : m.hidden ? { hidden: true } : { played: true },
+    mark: note(m.rating) ? { rating: note(m.rating) } : m.wishlist ? { wishlist: true } : m.hidden ? { hidden: true } : { played: true },
   }));
 }
 

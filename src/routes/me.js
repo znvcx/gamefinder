@@ -173,7 +173,7 @@ router.get('/export', (req, res) => {
   const progress = titled(q.all('SELECT p.game_id AS gameId, p.state, p.hours, p.updated_at AS updatedAt, g.data FROM progress p LEFT JOIN games g ON g.id = p.game_id WHERE p.user_id = ?', req.user.id));
   const recommendations = titled(q.all('SELECT r.game_id AS gameId, r.note, r.created_at AS createdAt, g.data FROM recos r LEFT JOIN games g ON g.id = r.game_id WHERE r.from_id = ?', req.user.id));
   res.set('Content-Disposition', 'attachment; filename="gamefinder-export.json"');
-  res.json({ exportedAt: new Date().toISOString(), account: mePayload(req.user.id).user, marks, lists, searches, progress, recommendations });
+  res.json({ exportedAt: new Date().toISOString(), ratingScale: 10, account: mePayload(req.user.id).user, marks, lists, searches, progress, recommendations });
 });
 
 /**

@@ -1,8 +1,9 @@
 import { api, ApiError } from '../api.js';
 import { state, go, replaceHash, markFor } from '../state.js';
-import { esc, img, icon, $, $$, metaHtml, press, nf } from '../ui.js';
+import { esc, img, icon, $, $$, metaHtml, press, nf, fadeIn } from '../ui.js';
 import { cfg } from '../config.js';
-import { marks, meter, ambient, gameHref, openShare, loadPrices, priceTag } from '../components.js';
+import { marks, meter, ambient, gameHref, openShare, loadPrices, priceTag, remember } from '../components.js';
+import { warmImage } from '../prefetch.js';
 import { startSearch } from './home.js';
 
 const STEPS = [
@@ -78,6 +79,9 @@ export async function render(el, id) {
             $('.leader-detail', el).textContent = `${nf(ev.count)} jeux trouvés${ev.aiProposed ? `, dont ${ev.aiVerified} des ${ev.aiProposed} idées de l'IA, vérifiées sur RAWG` : ''}.`;
           } else if (ev.type === 'progress' && ev.step === 'verify') {
             $('.leader-detail', el).textContent = `${ev.done} fiches complètes lues sur ${ev.total}.`;
+          } else if (ev.type === 'preview') {
+            // Pendant que l'IA choisit, les images des meilleurs candidats arrivent dans le cache.
+            ev.images.forEach((p) => warmImage(p, 'card'));
           } else if (ev.type === 'warning') {
             const w = $('.res-warn', el);
             w.textContent = ev.message;
@@ -123,10 +127,11 @@ function leader() {
 }
 
 function pick(it, i) {
+  remember(it);
   const feature = i === 0 && it.image;
   const studio = it.developers?.map((d) => d.name).join(', ');
   return `<article class="pick${feature ? ' pick-feature' : ''}" data-ref="${esc(it.ref)}" data-art="${esc(it.image || '')}" style="--i:${i}">
-    <a class="pick-art" href="${gameHref(it)}" data-poster tabindex="-1" aria-hidden="true">${it.image ? `<img src="${img(it.image, feature ? 'wide' : 'card')}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}">` : ''}</a>
+    <a class="pick-art${it.image ? ' blurup' : ''}" ${it.image ? `style="--ph:url('${img(it.image, feature ? 'card' : 'thumb')}')"` : ''} href="${gameHref(it)}" data-poster tabindex="-1" aria-hidden="true">${it.image ? `<img data-fade src="${img(it.image, feature ? 'wide' : 'card')}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}"${i === 0 ? ' fetchpriority="high"' : ''}>` : ''}</a>
     <div class="pick-body">
       <div class="pick-head">
         ${it.hook ? `<p class="pick-hook">${esc(it.hook)}</p>` : ''}
@@ -152,9 +157,9 @@ const NOTES = {
 function verdict(items) {
   const rated = items.map((i) => markFor(i)).filter((m) => m && (m.played || m.rating !== null));
   if (!rated.length) return '';
-  const n = (r) => rated.filter((m) => m.rating === r).length;
-  const parts = [n(2) && `${n(2)} coup${n(2) > 1 ? 's' : ''} de cœur`, n(1) && `${n(1)} aimé${n(1) > 1 ? 's' : ''}`, n(-1) && `${n(-1)} pas aimé${n(-1) > 1 ? 's' : ''}`].filter(Boolean);
-  return `Tu as joué à ${rated.length} de ces jeux${parts.length ? ` : ${parts.join(', ')}` : ''}.`;
+  const notes = rated.map((m) => m.rating).filter(Boolean);
+  const avg = notes.length ? Math.round((notes.reduce((a, b) => a + b, 0) / notes.length) * 10) / 10 : null;
+  return `Tu as joué à ${rated.length} de ces jeux${avg ? `, note moyenne ${String(avg).replace('.', ',')}/10` : ''}.`;
 }
 
 function paint(el, s, { fresh = false } = {}) {
@@ -193,6 +198,7 @@ function paint(el, s, { fresh = false } = {}) {
 
   const first = s.items.find((i) => i.image);
   if (first) ambient(first.image);
+  fadeIn(el);
   loadPrices(el);
   // Survoler ou parcourir un jeu au clavier éclaire la page à ses couleurs.
   for (const card of $$('.pick', el)) {

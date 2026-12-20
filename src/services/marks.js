@@ -1,8 +1,9 @@
-// Avis d'une personne sur un jeu (joué, aimé, à jouer, écarté), partagés par les fiches, l'accueil et l'import.
+// Avis d'une personne sur un jeu (joué, note sur 10, à jouer, écarté), partagés par les fiches, l'accueil et l'import.
 import { q, now } from '../db/index.js';
 import { HttpError, jsonParse } from '../lib/util.js';
 import { getGame } from '../rawg/api.js';
 import { ref } from '../rawg/normalize.js';
+import { isRating } from '../../public/js/score.js';
 
 export const markOf = (m) => (m ? { played: !!m.played, rating: m.rating, wishlist: !!m.wishlist, hidden: !!m.hidden } : null);
 export const marksMap = (userId) => new Map(q.all('SELECT * FROM marks WHERE user_id = ?', userId).map((m) => [`g${m.game_id}`, m]));
@@ -27,7 +28,7 @@ export function writeMarkSync(user, id, b) {
   const cur = q.one('SELECT * FROM marks WHERE user_id = ? AND game_id = ?', user.id, id) || { played: 0, rating: null, wishlist: 0, hidden: 0 };
   const next = { ...cur };
   if (b.rating !== undefined) {
-    if (![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
+    if (b.rating !== null && !isRating(b.rating)) throw new HttpError(400, 'La note va de 1 à 10.');
     next.rating = b.rating;
     // Donner son avis, c'est y avoir joué : le jeu quitte la liste « à jouer ».
     if (b.rating !== null) Object.assign(next, { played: 1, wishlist: 0, hidden: 0 });
@@ -64,9 +65,9 @@ export function writeMarkSync(user, id, b) {
   return markOf(next);
 }
 
-/** Applique un avis (rating, played, wishlist, hidden) et renvoie la marque résultante. */
+/** Applique un avis (rating de 1 à 10, played, wishlist, hidden) et renvoie la marque résultante. */
 export async function writeMark(user, id, b) {
-  if (b.rating !== undefined && ![2, 1, -1, null].includes(b.rating)) throw new HttpError(400, 'Avis invalide.');
+  if (b.rating !== undefined && b.rating !== null && !isRating(b.rating)) throw new HttpError(400, 'La note va de 1 à 10.');
   await ensureGame(id);
   return writeMarkSync(user, id, b);
 }

@@ -10,10 +10,10 @@ import { prefsPicker, bindTastes } from '../tastes.js';
 const TABS = [
   ['wishlist', 'À jouer', 'Ta liste est vide. Ajoute des jeux avec « À jouer » depuis une recherche ou une fiche.'],
   ['encours', 'Mes parties', 'Aucune partie suivie. Indique où tu en es depuis la fiche d’un jeu.'],
-  ['loved', 'Coups de cœur', 'Tes coups de cœur apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
-  ['liked', 'Aimés', 'Rien ici pour le moment.'],
+  ['loved', 'Coups de cœur', 'Les jeux notés 9 ou 10 apparaîtront ici. Ce sont eux qui comptent le plus dans tes suggestions.'],
+  ['liked', 'Aimés', 'Les jeux notés de 6 à 8 apparaîtront ici.'],
   ['played', 'Joués', 'Aucun jeu marqué comme joué pour le moment.'],
-  ['disliked', 'Pas aimés', "Les jeux que tu n'as pas aimés ou que tu as écartés. Ils ne te seront plus proposés."],
+  ['disliked', 'Pas aimés', "Les jeux notés 4 ou moins, et ceux que tu as écartés. Ils ne te seront plus proposés."],
   ['listes', 'Mes listes', ''],
   ['gouts', 'Mes goûts', ''],
 ];
@@ -22,6 +22,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SORTS = [
   ['order', 'Ordre du programme', (a, b) => (a.position || 100000) - (b.position || 100000)],
   ['recent', 'Ajout récent', (a, b) => String(b.markedAt || '').localeCompare(String(a.markedAt || ''))],
+  ['mine', 'Ta note', (a, b) => (b.mark?.rating || 0) - (a.mark?.rating || 0)],
   ['title', 'Titre', (a, b) => a.title.localeCompare(b.title, 'fr')],
   ['press', 'Note de la presse', (a, b) => (b.metacritic || 0) - (a.metacritic || 0)],
   ['short', 'Les plus courts', (a, b) => (a.playtime || 9999) - (b.playtime || 9999)],
@@ -52,11 +53,11 @@ export async function render(el, param = 'wishlist') {
   }
   box.removeAttribute('aria-busy');
   const empty = TABS.find(([k]) => k === tab)[2];
-  const grid = mountGrid(box, data.items, { empty, prices: tab === 'wishlist' });
+  const grid = mountGrid(box, data.items, { empty, prices: tab === 'wishlist', sort: ['loved', 'liked', 'disliked'].includes(tab) ? 'mine' : null });
   // Un titre retiré de la liste en cours disparaît de la grille.
   const onMark = (e) => {
     const { ref, mark } = e.detail;
-    const still = { wishlist: mark?.wishlist, played: mark?.played, loved: mark?.rating === 2, liked: mark?.rating === 1, disliked: mark?.rating === -1 || mark?.hidden }[tab];
+    const still = { wishlist: mark?.wishlist, played: mark?.played, loved: mark?.rating >= 9, liked: mark?.rating >= 6 && mark?.rating <= 8, disliked: (mark?.rating && mark.rating <= 4) || mark?.hidden }[tab];
     if (!still) grid.remove(ref);
   };
   window.addEventListener('gf:mark', onMark);
@@ -64,16 +65,16 @@ export async function render(el, param = 'wishlist') {
 }
 
 /** Grille de jeux avec filtre par machine, tri et, si demandé, le meilleur prix de chacun. */
-function mountGrid(box, items, { empty, prices = false, removable = null }) {
+function mountGrid(box, items, { empty, prices = false, removable = null, sort = null }) {
   const ordered = items.some((i) => i.position);
   const sorts = SORTS.filter(([k]) => k !== 'order' || ordered);
   const own = PLATFORMS.filter((p) => items.some((i) => (i.platforms || []).includes(p.id))).slice(0, 12);
-  const opts = { platform: 0, sort: ordered ? 'order' : 'recent' };
+  const opts = { platform: 0, sort: sort || (ordered ? 'order' : 'recent') };
   const showPrices = prices && cfg('features.enablePrices') !== false;
   box.innerHTML = `${
     items.length
       ? `<div class="lib-tools">
-      <label class="lib-sort">Trier par <select name="sort">${sorts.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="lib-sort">Trier par <select name="sort">${sorts.map(([k, l]) => `<option value="${k}" ${k === opts.sort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${own.length > 1 ? `<label class="lib-sort">Machine <select name="platform"><option value="0">Toutes</option>${own.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>` : ''}
     </div>`
       : ''

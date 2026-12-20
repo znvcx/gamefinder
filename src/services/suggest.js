@@ -22,7 +22,7 @@ export async function neighbours(profile, perPerson = 6) {
   const people = [profile, ...(profile.companions || [])];
   const anchors = people.flatMap((p) => [...p.lists.loved, ...p.lists.liked].filter((m) => m.game).slice(0, perPerson));
   const near = await pool(anchors, 3, (m) => similarTo({ ...m.game, id: m.game_id }, 24));
-  near.forEach((list, i) => Array.isArray(list) && list.forEach((c, rank) => add(c, (anchors[i].rating === 2 ? 1.4 : 1) - rank * 0.03)));
+  near.forEach((list, i) => Array.isArray(list) && list.forEach((c, rank) => add(c, (anchors[i].rating >= 9 ? 1.4 : 1) - rank * 0.03)));
   const themes = [...new Set(people.flatMap((p) => favourites(p).themes))].slice(0, 5);
   const byTheme = await pool(themes, 3, (t) => discover({ tags: t, ordering: '-added' }, 1, 3 * 86_400));
   for (const list of byTheme) if (Array.isArray(list)) list.forEach((c) => add(c, 0.3));

@@ -3,6 +3,8 @@ import { state, go } from './state.js';
 import { setRuntimeConfig, cfg } from './config.js';
 import { esc, icon, img, $, toastError, debounce, yearOf, machines, transition, wordmark } from './ui.js';
 import { bindMarks, ambient } from './components.js';
+import { bindRates } from './rate.js';
+import { bindPrefetch } from './prefetch.js';
 import * as auth from './views/auth.js';
 import * as home from './views/home.js';
 import * as results from './views/results.js';
@@ -328,6 +330,8 @@ export async function boot() {
 }
 
 bindMarks();
+bindRates();
+bindPrefetch();
 boot();
 
 // Application installable (PWA) : le service worker ne s'enregistre qu'en contexte sécurisé (HTTPS ou localhost).
