@@ -1,0 +1,37 @@
+{
+  "name": "GameFinder",
+  "stack": "Node.js (Express)",
+  "contextFile": "CLAUDE.md",
+  "projectRule": "Respecte l'architecture et les conventions existantes du projet, n'ajoute aucune dépendance, garde la langue des textes et des commentaires déjà en place.",
+  "protectedText": ".env*, .github/workflows/",
+  "protectedPaths": [
+    ".env*",
+    ".github/workflows/"
+  ],
+  "protected": [
+    "^\\.env[^/]*",
+    "^\\.github/workflows/"
+  ],
+  "changelog": false,
+  "checks": [
+    {
+      "label": "node --check",
+      "kind": "js-lint"
+    },
+    {
+      "label": "npm test",
+      "command": "npm test"
+    }
+  ],
+  "allowedBash": [
+    "git diff:*",
+    "git status:*",
+    "git log:*",
+    "git ls-files:*",
+    "git grep:*",
+    "node --check:*",
+    "npm test",
+    "npm test:*"
+  ],
+  "branch": "main"
+}
