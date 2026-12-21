@@ -6,11 +6,11 @@ import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomTok
 import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
-import { getSetting, rawgStatus, publicConfig, getConfigVersion } from '../services/settings.js';
+import { getSetting, rawgStatus, publicConfig, getConfigVersion, instanceKeysForNewAccount } from '../services/settings.js';
 import { userLimits } from '../services/limits.js';
 import { userPlatforms } from '../services/marks.js';
 import { sanitizePrefs } from '../reco/taste.js';
-import { enginesFor, usedToday, listEngines } from '../services/engines.js';
+import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from '../services/engines.js';
 import { demoEnabled, guestTtlMs, reserveGuestSlot } from '../services/demo.js';
 
 export const router = Router();
@@ -25,7 +25,7 @@ export const validLanguage = (l) => (/^[a-z]{2}-[A-Z]{2}$/.test(String(l || ''))
 export function mePayload(userId) {
   const u = q.one('SELECT * FROM users WHERE id = ?', userId);
   const engines = enginesFor(u);
-  const own = !u.guest && getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
+  const own = canUseOwnKeys(u) ? listEngines(u.id).length > 0 : false;
   const quota = u.guest ? (getSetting('demo.allowAi') ? Number(getSetting('demo.guestQuota')) || 0 : 0) : getSetting('dailyQuota');
   const counts = q.one(
     `SELECT SUM(played) AS played, SUM(rating IS NOT NULL) AS rated, SUM(wishlist) AS wishlist, SUM(rating >= 9) AS loved FROM marks WHERE user_id = ?`,
@@ -58,12 +58,14 @@ export function mePayload(userId) {
       available: engines.chain.length > 0,
       own,
       reason: engines.reason,
-      quota: !own && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
+      // Faux : ce compte ne peut utiliser que sa propre clé.
+      instanceKeys: hasInstanceAccess(u),
+      quota: !own && hasInstanceAccess(u) && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null,
     },
     counts: { played: counts.played || 0, rated: counts.rated || 0, wishlist: counts.wishlist || 0, loved: counts.loved || 0 },
     instance: {
       name: getSetting('instanceName'),
-      userKeys: !!getSetting('userKeys'),
+      userKeys: canUseOwnKeys(u),
       rawg: rawgStatus().configured,
       portal: u.sso_user ? config.sso.portal || null : null,
       configVersion: getConfigVersion(),
@@ -82,7 +84,7 @@ router.post('/register', (req, res) => {
   // Sans code configuré (installation locale), le tout premier compte devient administrateur.
   const firstUser = !q.one('SELECT 1 FROM users LIMIT 1');
   const becomesAdmin = noAdmin && (codeOk || (!config.setupCode && firstUser));
-  if (!getSetting('allowRegistration') && !becomesAdmin) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
+  if (getSetting('registrationMode') === 'closed' && !becomesAdmin) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
 
   const email = cleanText(req.body.email, 254).toLowerCase();
   const name = cleanText(req.body.name, 40);
@@ -95,13 +97,14 @@ router.post('/register', (req, res) => {
   if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
   const language = getSetting('defaultLanguage');
   const r = q.run(
-    "INSERT INTO users (uuid, email, name, password_hash, role, language, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))",
+    "INSERT INTO users (uuid, email, name, password_hash, role, language, instance_keys, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
     uuid(),
     email,
     name,
     hashPassword(password),
     becomesAdmin ? 'admin' : 'user',
-    language
+    language,
+    instanceKeysForNewAccount()
   );
   if (becomesAdmin) console.log(`[comptes] ${email} est administrateur de l'instance.`);
   createSession(res, r.lastInsertRowid);
@@ -143,7 +146,7 @@ router.post('/guest', (req, res) => {
 /** L'invité garde son essai (avis, listes, recherches) et devient un compte comme les autres. */
 router.post('/guest/convert', requireAuth, (req, res) => {
   if (!req.user.guest) throw new HttpError(400, 'Ce compte n’est pas un compte d’essai.');
-  if (!getSetting('allowRegistration')) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
+  if (getSetting('registrationMode') === 'closed') throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
   const email = cleanText(req.body.email, 254).toLowerCase();
   const name = cleanText(req.body.name, 40);
   const password = String(req.body.password || '');
@@ -152,7 +155,7 @@ router.post('/guest/convert', requireAuth, (req, res) => {
   checkNewPassword(password, { email, name });
   rateLimit(`register:${req.ip}`, 8, 3600_000);
   if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
-  q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0 WHERE id = ?', email, name, hashPassword(password), req.user.id);
+  q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0, instance_keys = ? WHERE id = ?', email, name, hashPassword(password), instanceKeysForNewAccount(), req.user.id);
   // La session d'essai, courte, laisse place à une session normale.
   q.run('DELETE FROM sessions WHERE user_id = ?', req.user.id);
   createSession(res, req.user.id);

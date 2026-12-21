@@ -35,6 +35,10 @@ function applyMigrations(conn) {
   // 0.2 : comptes invités du mode démonstration.
   const userCols = new Set(conn.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
   if (!userCols.has('guest')) conn.exec('ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0');
+  if (!userCols.has('instance_keys')) conn.exec('ALTER TABLE users ADD COLUMN instance_keys INTEGER NOT NULL DEFAULT 1');
+  // Inscriptions : l'ancien réglage oui ou non devient un choix à trois modes.
+  conn.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'registrationMode', CASE value WHEN 'false' THEN '"closed"' ELSE '"open"' END FROM settings WHERE key = 'allowRegistration';
+    DELETE FROM settings WHERE key = 'allowRegistration';`);
 }
 
 /** Contrôle qu'une sauvegarde SQLite est intègre, compatible avec le schéma attendu et initialisable. */

@@ -20,7 +20,7 @@ Application web à héberger chez soi, multi-utilisateurs, avec ta propre clé d
 - **À plusieurs** : recherche et match pour trouver un jeu qui plaît à tout le monde, conseils entre personnes.
 - **Alertes** dans l'application : sortie ou baisse de prix d'un jeu de ta liste.
 - **Contrôle parental** par compte, sujets à éviter, import CSV, export et suppression de ses données.
-- **Administration** : clé RAWG, moteurs IA, quotas, budget, comptes, sauvegarde, et un panneau de configuration complet.
+- **Administration** : clé RAWG, moteurs IA, quotas, budget, inscriptions (fermées, ouvertes, ou ouvertes avec clé IA personnelle), comptes et accès de chacun aux clés IA de l'instance, sauvegarde, et un panneau de configuration complet.
 - **Référencement** : titre, description et aperçus de liens rendus par le serveur, `robots.txt` et `sitemap.xml` générés ; une instance privée peut demander à ne pas être indexée (réglage « Référencement (SEO) »).
 
 ## Installation

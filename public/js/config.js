@@ -16,7 +16,7 @@ export const CLIENT_DEFAULTS = {
   'content.footerNotice': '',
   'content.shareFooter': 'Trouvé avec GameFinder',
   'content.moodSuggestions': [],
-  allowRegistration: true,
+  registrationMode: 'open',
   userKeys: true,
   'features.enablePlay': true,
   'features.enablePrices': true,
