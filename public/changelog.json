@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-21",
+    "changes": [
+      "Les options pour importer tes jeux sont maintenant regroupées au même endroit dans tes réglages."
+    ]
+  },
+  {
     "version": "0.1.5",
     "date": "2026-12-21",
     "changes": [

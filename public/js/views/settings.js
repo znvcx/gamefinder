@@ -57,18 +57,6 @@ export async function render(el) {
       <label class="check" style="margin-top:.75rem"><input type="checkbox" data-share-name ${u.prefs?.shareShowName ? 'checked' : ''}><span>Afficher mon prénom sur mes liens partagés</span></label>
       <p class="muted small">Si décoché, les liens publics indiquent simplement « partagé par un joueur ».</p>
     </section>
-    ${cfg('features.enableSteamImport') !== false ? `<section class="panel" id="steam-import">
-      <h2>Bibliothèque Steam</h2>
-      <p class="muted small">Importe tes jeux Steam publics et tes heures jouées (lecture seule, aucun mot de passe demandé). Tes notes existantes ne sont jamais écrasées.</p>
-      <form data-form="steam" class="stack" style="margin-top:.75rem">
-        <label class="field"><span>Pseudo Steam, SteamID64 ou URL du profil</span><input name="profile" value="${esc(u.prefs?.steamName || u.prefs?.steamId || '')}" placeholder="ex. https://steamcommunity.com/id/monpseudo"></label>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-          <button class="btn btn-lamp" type="submit">Synchroniser</button>
-          ${u.prefs?.steamId ? '<button class="btn btn-ghost" type="button" data-steam-disconnect>Déconnecter Steam</button>' : ''}
-        </div>
-        <p class="small muted" data-steam-status aria-live="polite"></p>
-      </form>
-    </section>` : ''}
     <section class="panel" id="notifications" data-mail hidden>
       <h2>Notifications par e-mail</h2>
       <form data-form="mail" class="stack">
@@ -153,6 +141,18 @@ export async function render(el) {
       </form>
       <div class="import-progress" data-import hidden></div>
     </section>
+    ${cfg('features.enableSteamImport') !== false ? `<section class="panel" id="steam-import">
+      <h2>Bibliothèque Steam</h2>
+      <p class="muted small">Importe tes jeux Steam publics et tes heures jouées (lecture seule, aucun mot de passe demandé). Tes notes existantes ne sont jamais écrasées.</p>
+      <form data-form="steam" class="stack" style="margin-top:.75rem">
+        <label class="field"><span>Pseudo Steam, SteamID64 ou URL du profil</span><input name="profile" value="${esc(u.prefs?.steamName || u.prefs?.steamId || '')}" placeholder="ex. https://steamcommunity.com/id/monpseudo"></label>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button class="btn btn-lamp" type="submit">Synchroniser</button>
+          ${u.prefs?.steamId ? '<button class="btn btn-ghost" type="button" data-steam-disconnect>Déconnecter Steam</button>' : ''}
+        </div>
+        <p class="small muted" data-steam-status aria-live="polite"></p>
+      </form>
+    </section>` : ''}
     <section class="panel">
       <h2>Mes données</h2>
       <p class="muted">Télécharge tout ce que l'instance sait de toi : avis, listes, recherches.</p>
