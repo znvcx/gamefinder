@@ -39,6 +39,11 @@ export const config = {
   // Valeur de départ : l'administration de l'application peut ensuite ouvrir ou fermer les inscriptions.
   allowRegistration: bool(process.env.ALLOW_REGISTRATION, true),
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
+  // Valeur de départ du mode démonstration (bouton « Essayer sans compte »), modifiable ensuite dans l'administration.
+  demoMode: bool(process.env.DEMO_MODE, false),
+  // Proxys dont l'en-tête X-Forwarded-For est cru (adresse réelle des visiteurs, pour les limites par IP).
+  // Par défaut la machine elle-même ; dans un conteneur, « uniquelocal » couvre le réseau Docker.
+  trustProxy: process.env.TRUST_PROXY || 'loopback',
   // Catalogue public d'où viennent les tarifs des modèles (vide : jamais appelé, la grille intégrée sert seule).
   pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
   // Code à saisir pour devenir administrateur en créant le premier compte (généré par le paquet YunoHost).

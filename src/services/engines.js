@@ -209,6 +209,16 @@ export const instanceSpendThisMonth = () => q.one("SELECT COALESCE(SUM(cost), 0)
 export function enginesFor(user) {
   const ready = (rows) => rows.map(toAI).filter((a) => a.apiKey || a.provider === 'openai_compatible');
   const sortOk = (rows) => [...rows].sort((a, b) => (a.status === 'ok' ? 0 : 1) - (b.status === 'ok' ? 0 : 1));
+  // Invité de la démonstration : IA coupée, ou quota propre (jamais de clés personnelles).
+  if (user.guest) {
+    if (!getSetting('demo.allowAi')) return { chain: [], instance: true, reason: 'demo' };
+    const shared = ready(sortOk(listEngines(null)));
+    if (!shared.length) return { chain: [], instance: true, reason: 'none' };
+    if (usedToday(user.id) >= (Number(getSetting('demo.guestQuota')) || 0)) return { chain: [], instance: true, reason: 'quota' };
+    const budget = getSetting('monthlyBudget');
+    if (budget > 0 && instanceSpendThisMonth() >= budget) return { chain: [], instance: true, reason: 'budget' };
+    return { chain: shared, instance: true, reason: null };
+  }
   if (getSetting('userKeys')) {
     const own = ready(sortOk(listEngines(user.id)));
     if (own.length) return { chain: own, instance: false, reason: null };

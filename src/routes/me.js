@@ -30,6 +30,7 @@ router.patch('/', (req, res) => {
   const prevPrefs = jsonParse(u.prefs, {});
   const mergedPrefs = b.prefs === undefined ? prevPrefs : { ...prevPrefs, ...b.prefs };
   const prefs = b.prefs === undefined ? u.prefs : JSON.stringify(sanitizePrefs(mergedPrefs));
+  if (u.guest && b.social) throw new HttpError(403, 'Crée un compte pour jouer avec les autres membres.');
   const social = b.social === undefined ? u.social : b.social ? 1 : 0;
   const limits = b.limits === undefined ? u.limits : JSON.stringify(sanitizeLimits(b.limits));
   q.run(

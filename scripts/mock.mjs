@@ -5,7 +5,9 @@ import path from 'node:path';
 import { startMock } from './mock-rawg.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
-const mock = await startMock();
+// Dans un conteneur : MOCK_HOST=0.0.0.0, un MOCK_PORT publié, et MOCK_PUBLIC_URL, l'adresse où le navigateur trouve les images.
+const mock = await startMock(Number(process.env.MOCK_PORT) || 0, process.env.MOCK_HOST || '127.0.0.1');
+if (process.env.MOCK_PUBLIC_URL) mock.env.RAWG_IMAGE_BASE = `${process.env.MOCK_PUBLIC_URL.replace(/\/+$/, '')}/media`;
 console.log(`Faux RAWG et CheapShark sur ${mock.base}`);
 
 const app = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], {

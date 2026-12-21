@@ -52,6 +52,30 @@ Ouvre http://127.0.0.1:3200. Le premier compte créé devient administrateur (ou
 
 CheapShark ne demande pas de clé.
 
+### Docker
+
+Un `Dockerfile` et un exemple `compose.example.yaml` sont fournis. La base et le secret de chiffrement vivent dans le volume `/data` : sauvegarde-le.
+
+```bash
+cp compose.example.yaml compose.yaml   # change au moins SETUP_CODE
+docker compose up -d
+```
+
+Ouvre http://localhost:3200 et crée le premier compte avec le code d'installation. Derrière un proxy HTTPS, mets `SECURE_COOKIES=true`.
+
+### Démonstration publique
+
+Dans Administration, onglet « Configuration », section « Démonstration », active le **mode démonstration** (ou démarre avec `DEMO_MODE=true`). L'écran de connexion propose alors **Essayer sans compte** : un compte invité jetable, sans adresse e-mail, qui arrive directement sur l'accueil.
+
+- **Budget protégé** : IA coupée pour les invités par défaut (recherche simple, sans coût), ou quota propre s'il est activé ; plafond de comptes invités par jour et par adresse IP ; recherches limitées par adresse IP pour ménager le quota RAWG.
+- **Interdits** : administration, partage public, imports, clés personnelles, e-mails et fonctions entre membres.
+- **Nettoyage** : un invité inactif au-delà de sa durée de vie (24 h par défaut) est supprimé avec ses données.
+- **Garder son profil** : depuis le bandeau, l'invité crée son compte et garde ses avis, ses listes et ses recherches.
+
+Avant une mise en ligne publique, relis [les conditions de RAWG](https://rawg.io/apidocs) : la mention de la source est dans le pied de page.
+
+Pour une démo **100 % hors ligne**, sans aucune clé : `npm run mock` en local, ou `docker compose --profile hors-ligne up demo-hors-ligne` (faux RAWG et faux CheapShark, mode démonstration activé, sur http://localhost:3201).
+
 ### E-mail (facultatif)
 
 Pour envoyer des e-mails, ouvre Administration, onglet « Configuration », section « E-mail (Mailgun) » : un guide pas à pas explique où créer le domaine d'envoi et la clé API, quoi saisir, et un bouton envoie un message d'essai à ton adresse. Sans cela, l'application n'envoie jamais d'e-mail.
@@ -86,6 +110,9 @@ Derrière un proxy (nginx, Caddy), laisse `HOST=127.0.0.1`, mets `SECURE_COOKIES
 | `RAWG_API_KEY` | Clé RAWG fixée par l'environnement (sinon, saisie dans l'administration). |
 | `SECURE_COOKIES` | `true` en HTTPS. |
 | `ALLOW_REGISTRATION` | Valeur de départ des inscriptions (modifiable ensuite dans l'administration). |
+| `DEMO_MODE` | Valeur de départ du mode démonstration (modifiable ensuite dans l'administration). |
+| `TRUST_PROXY` | Proxys dont `X-Forwarded-For` est cru (défaut `loopback` ; `uniquelocal` dans Docker). Sert aux limites par adresse IP. |
+| `MOCK_HOST`, `MOCK_PORT`, `MOCK_PUBLIC_URL` | Démo hors ligne en conteneur : où écoute le faux RAWG et où le navigateur trouve ses images. |
 | `ALLOW_PRIVATE_URLS` | `true` pour autoriser un moteur IA sur le réseau local (Ollama). |
 | `PRICES_URL` | Catalogue public des tarifs, relu une fois par jour quand un moteur IA est branché. Aucune clé n'y est envoyée. Vide : jamais appelé. Par défaut, celui d'OpenRouter. |
 | `SSO_HEADER` | En-tête qui porte l'identifiant de la personne connectée au portail (YunoHost : `ynh_user`). Vide : pas de connexion par portail. |

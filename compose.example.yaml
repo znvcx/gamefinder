@@ -1,0 +1,40 @@
+# Exemple Docker Compose. Copie-le en compose.yaml, ajuste, puis : docker compose up -d
+services:
+  gamefinder:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3200:3200"
+    environment:
+      # Code à saisir pour devenir administrateur en créant le premier compte (conseillé si le port est exposé).
+      SETUP_CODE: "change-moi"
+      # Bouton « Essayer sans compte » dès le premier démarrage (réglable ensuite dans l'administration).
+      DEMO_MODE: "false"
+      # Derrière un proxy HTTPS (Caddy, nginx, Traefik) :
+      # SECURE_COOKIES: "true"
+      # Clé RAWG fixée ici plutôt que dans l'administration :
+      # RAWG_API_KEY: ""
+    volumes:
+      - gamefinder-data:/data
+
+  # Démonstration 100 % hors ligne : faux RAWG et faux CheapShark, soixante jeux, aucune clé.
+  #   docker compose --profile hors-ligne up demo-hors-ligne   puis   http://localhost:3201
+  demo-hors-ligne:
+    build: .
+    profiles: ["hors-ligne"]
+    command: ["node", "scripts/mock.mjs"]
+    ports:
+      - "3201:3200"
+      - "3299:3299"
+    environment:
+      DEMO_MODE: "true"
+      # Le faux RAWG sert aussi les images : le navigateur doit pouvoir le joindre.
+      MOCK_HOST: "0.0.0.0"
+      MOCK_PORT: "3299"
+      MOCK_PUBLIC_URL: "http://localhost:3299"
+    volumes:
+      - gamefinder-demo:/data
+
+volumes:
+  gamefinder-data:
+  gamefinder-demo:

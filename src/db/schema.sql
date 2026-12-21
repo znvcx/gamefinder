@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   max_age       INTEGER,
   social        INTEGER NOT NULL DEFAULT 0,
   sso_user      TEXT,
+  guest         INTEGER NOT NULL DEFAULT 0,
   alerts_checked_at TEXT,
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   last_seen_at  TEXT
@@ -278,6 +279,12 @@ CREATE TABLE IF NOT EXISTS steam_map (
   appid       INTEGER PRIMARY KEY,
   rawg_id     INTEGER,
   checked_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Mode démonstration : comptes invités ouverts chaque jour (plafond global, indépendant des suppressions).
+CREATE TABLE IF NOT EXISTS demo_days (
+  day         TEXT PRIMARY KEY,
+  guests      INTEGER NOT NULL DEFAULT 0
 );
 
 -- Compteurs anonymes agrégés (sans identifiant de compte) pour suivre l'usage des premiers pas.

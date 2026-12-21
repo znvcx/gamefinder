@@ -26,6 +26,7 @@ import * as upcoming from './views/upcoming.js';
 import * as match from './views/match.js';
 import * as alertsView from './views/alerts.js';
 import { footer } from './footer.js';
+import { guestBanner } from './demo.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const routes = [
@@ -95,7 +96,7 @@ function shell() {
       <div class="menu">
         <button type="button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Menu du compte">${initial}</button>
         <div class="menu-pop" role="menu" hidden>
-          <p class="menu-who">${esc(me.user.name)}<small>${esc(me.user.email)}</small></p>
+          <p class="menu-who">${whoHtml(me)}</p>
           <a role="menuitem" href="#/calibrer">${icon('cards')}Affiner mes goûts</a>
           <a role="menuitem" href="#/liste/gouts">${icon('heart')}Mon profil de goût</a>
           <a role="menuitem" href="#/reglages">${icon('gear')}Réglages</a>
@@ -112,6 +113,7 @@ function shell() {
         </div>
       </div>
     </header>
+    ${guestBanner(me)}
     <main id="view" tabindex="-1"></main>
     <nav class="mobile-nav" aria-label="Navigation">
       <a href="#/" data-nav="home">${icon('search')}Chercher</a>
@@ -130,6 +132,16 @@ function shell() {
     .then((r) => paintBell(r.unread))
     .catch(() => {});
 }
+
+const whoHtml = (me) => `${esc(me.user.name)}<small>${me.user.guest ? 'Essai sans compte' : esc(me.user.email)}</small>`;
+
+// Un invité vient de créer son compte : le menu affiche son nom et son adresse.
+window.addEventListener('gf:shell', () => {
+  const who = $('.menu-who');
+  if (!who || !state.me) return;
+  who.innerHTML = whoHtml(state.me);
+  $('.avatar').textContent = (state.me.user.name || '?').trim().charAt(0).toUpperCase();
+});
 
 function paintBell(n) {
   const c = $('.bell-count');

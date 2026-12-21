@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, img, $, wordmark } from '../ui.js';
 import { footer } from '../footer.js';
+import { startGuest } from '../demo.js';
 
 const EXAMPLES = [
   'Un jeu d’exploration calme, avec une belle histoire, en une dizaine d’heures',
@@ -44,6 +45,13 @@ export async function render(root) {
           <p class="form-error" role="alert" hidden></p>
           <button class="btn btn-lamp btn-block" type="submit"></button>
           ${!canRegister ? '<p class="muted small">Les inscriptions sont fermées sur cette instance.</p>' : ''}
+          ${
+            about.demo && !setup
+              ? `<div class="demo-try"><span class="muted small">ou</span>
+            <button type="button" class="btn btn-ghost btn-block" data-guest>Essayer sans compte</button>
+            <small class="muted">Aucune adresse e-mail demandée. L'essai disparaît de lui-même, sauf si tu crées ton compte.</small></div>`
+              : ''
+          }
         </form>
       </div>
     </div>
@@ -65,6 +73,19 @@ export async function render(root) {
     })
   );
   apply();
+
+  $('[data-guest]', form)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    err.hidden = true;
+    try {
+      await startGuest();
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.hidden = false;
+      b.disabled = false;
+    }
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

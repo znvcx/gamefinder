@@ -11,6 +11,7 @@ import { userLimits } from '../services/limits.js';
 import { userPlatforms } from '../services/marks.js';
 import { sanitizePrefs } from '../reco/taste.js';
 import { enginesFor, usedToday, listEngines } from '../services/engines.js';
+import { demoEnabled, guestTtlMs, reserveGuestSlot } from '../services/demo.js';
 
 export const router = Router();
 
@@ -24,8 +25,8 @@ export const validLanguage = (l) => (/^[a-z]{2}-[A-Z]{2}$/.test(String(l || ''))
 export function mePayload(userId) {
   const u = q.one('SELECT * FROM users WHERE id = ?', userId);
   const engines = enginesFor(u);
-  const own = getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
-  const quota = getSetting('dailyQuota');
+  const own = !u.guest && getSetting('userKeys') ? listEngines(u.id).length > 0 : false;
+  const quota = u.guest ? (getSetting('demo.allowAi') ? Number(getSetting('demo.guestQuota')) || 0 : 0) : getSetting('dailyQuota');
   const counts = q.one(
     `SELECT SUM(played) AS played, SUM(rating IS NOT NULL) AS rated, SUM(wishlist) AS wishlist, SUM(rating >= 9) AS loved FROM marks WHERE user_id = ?`,
     u.id
@@ -49,6 +50,9 @@ export function mePayload(userId) {
       hasPassword: !!u.password_hash,
       // Compte du portail sans adresse connue (ou déjà prise) : adresse de remplacement, à changer dans les réglages.
       noEmail: u.email.endsWith('@portail.invalid'),
+      // Invité de la démonstration : compte jetable, supprimé après une période d'inactivité.
+      guest: !!u.guest,
+      guestTtlHours: u.guest ? Math.round(guestTtlMs() / 3600_000) : undefined,
     },
     ai: {
       available: engines.chain.length > 0,
@@ -116,6 +120,44 @@ router.post('/login', (req, res) => {
   if (needsRehash(user.password_hash)) q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), user.id);
   createSession(res, user.id);
   res.json(mePayload(user.id));
+});
+
+// ---------------------------------------------------------------- démonstration (comptes invités)
+
+router.post('/guest', (req, res) => {
+  if (!demoEnabled()) throw new HttpError(403, 'La démonstration n’est pas ouverte sur cette instance.');
+  // Déjà connecté (invité ou non) : on reprend la session en cours au lieu d'ouvrir un compte de plus.
+  if (req.user) return res.json(mePayload(req.user.id));
+  rateLimit(`guest:${req.ip}`, Number(getSetting('demo.guestsPerIp')) || 3, 86_400_000, 'Tu as déjà ouvert plusieurs essais aujourd’hui : crée un compte pour continuer.');
+  reserveGuestSlot();
+  const r = q.run(
+    "INSERT INTO users (uuid, email, name, password_hash, role, language, guest, last_seen_at) VALUES (?, ?, 'Invité', '', 'user', ?, 1, datetime('now'))",
+    uuid(),
+    `invite-${uuid()}@demo.invalid`,
+    getSetting('defaultLanguage')
+  );
+  createSession(res, r.lastInsertRowid, 'guest', guestTtlMs());
+  res.status(201).json(mePayload(r.lastInsertRowid));
+});
+
+/** L'invité garde son essai (avis, listes, recherches) et devient un compte comme les autres. */
+router.post('/guest/convert', requireAuth, (req, res) => {
+  if (!req.user.guest) throw new HttpError(400, 'Ce compte n’est pas un compte d’essai.');
+  if (!getSetting('allowRegistration')) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
+  const email = cleanText(req.body.email, 254).toLowerCase();
+  const name = cleanText(req.body.name, 40);
+  const password = String(req.body.password || '');
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, "L'adresse e-mail n'est pas valide.");
+  if (!name) throw new HttpError(400, 'Indique un prénom ou un pseudo.');
+  checkNewPassword(password, { email, name });
+  rateLimit(`register:${req.ip}`, 8, 3600_000);
+  if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
+  q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0 WHERE id = ?', email, name, hashPassword(password), req.user.id);
+  // La session d'essai, courte, laisse place à une session normale.
+  q.run('DELETE FROM sessions WHERE user_id = ?', req.user.id);
+  createSession(res, req.user.id);
+  console.log(`[démo] un invité a créé son compte (#${req.user.id}).`);
+  res.json(mePayload(req.user.id));
 });
 
 router.post('/logout', (req, res) => {

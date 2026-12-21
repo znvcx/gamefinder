@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-21",
     "changes": [
+      "Tu peux maintenant essayer l'application sans créer de compte, puis garder ton profil si elle te plaît.",
       "L'application est mieux présentée dans les moteurs de recherche et les aperçus de liens, et l'administration peut régler tout ça.",
       "La fiche d'un jeu s'ouvre maintenant dans une vraie page, plus lisible, et « Retour » te ramène là où tu en étais.",
       "La synchronisation avec ta bibliothèque Steam fonctionne de nouveau, avec tes heures de jeu."

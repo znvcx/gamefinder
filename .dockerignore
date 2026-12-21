@@ -1,0 +1,8 @@
+.git
+node_modules
+data
+data-mock
+.env
+.secret
+*.log
+.auto-improve

@@ -1533,3 +1533,8 @@ button.pref[data-state='like']:hover { color: #2a0f06; border-color: var(--silve
 .noscript h1 { font: 600 var(--t-3xl, 3rem) / 1 var(--display); }
 .noscript ul { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
 .noscript a { color: var(--lamp); }
+
+/* ---------------------------------------------------------------- démonstration */
+.demo-try { display: grid; gap: 0.5rem; justify-items: center; text-align: center; margin-top: 0.25rem; }
+.demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1rem; padding: 0.6rem var(--gutter); background: rgba(255, 131, 96, 0.1); border-bottom: 1px solid rgba(255, 131, 96, 0.3); font-size: var(--t-sm); color: var(--silver-hi); text-align: center; }
+.convert { display: grid; gap: 0.9rem; }

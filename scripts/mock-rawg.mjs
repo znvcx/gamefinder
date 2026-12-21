@@ -159,7 +159,7 @@ function steamApi(path, p) {
 export function startMock(port = 0, host = '127.0.0.1') {
   const log = [];
   const server = http.createServer((req, res) => {
-    const base = `http://${host}:${server.address().port}`;
+    const base = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${server.address().port}`;
     const url = new URL(req.url, base);
     const send = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -201,7 +201,7 @@ export function startMock(port = 0, host = '127.0.0.1') {
   });
   return new Promise((resolve) => {
     server.listen(port, host, () => {
-      const base = `http://${host}:${server.address().port}`;
+      const base = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${server.address().port}`;
       resolve({
         base,
         log,

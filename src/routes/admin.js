@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { guestsToday } from '../services/demo.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +43,10 @@ router.get('/', (_req, res) => {
     rawg: rawgStatus(),
     engines: listEngines(null).map(publicEngine),
     stats: {
-      users: q.one('SELECT COUNT(*) AS n FROM users').n,
+      users: q.one('SELECT COUNT(*) AS n FROM users WHERE guest = 0').n,
+      // Démonstration : invités en cours et ouverts aujourd'hui (ils n'apparaissent pas dans la liste des comptes).
+      guests: q.one('SELECT COUNT(*) AS n FROM users WHERE guest = 1').n,
+      guestsToday: guestsToday(),
       activeWeek: q.one("SELECT COUNT(*) AS n FROM users WHERE last_seen_at >= datetime('now', '-7 days')").n,
       searchesToday: q.one("SELECT COUNT(*) AS n FROM searches WHERE created_at >= date('now')").n,
       marks: q.one('SELECT COUNT(*) AS n FROM marks').n,
@@ -199,7 +203,7 @@ router.get('/users', (req, res) => {
     `SELECT u.*, (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id) AS searches,
             (SELECT COUNT(*) FROM marks m WHERE m.user_id = u.id) AS marks,
             (SELECT COUNT(*) FROM searches s WHERE s.user_id = u.id AND s.instance_ai = 1 AND s.created_at >= date('now')) AS today
-     FROM users u WHERE (? = '' OR u.email LIKE '%' || ? || '%' OR u.name LIKE '%' || ? || '%')
+     FROM users u WHERE u.guest = 0 AND (? = '' OR u.email LIKE '%' || ? || '%' OR u.name LIKE '%' || ? || '%')
      ORDER BY u.created_at DESC LIMIT 300`,
     search,
     search,

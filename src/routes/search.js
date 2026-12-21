@@ -19,6 +19,8 @@ router.post('/', async (req, res) => {
   const maxLen = Number(getSetting('behavior.maxPromptLength')) || 600;
   const minLen = Number(getSetting('behavior.minPromptLength')) || 2;
   rateLimit(`search:${req.user.id}`, searchLimit, 10 * 60_000, 'Beaucoup de recherches en peu de temps : patiente quelques minutes.');
+  // Invités : un plafond par adresse IP, car ouvrir un nouveau compte d'essai ne doit pas remettre le compteur à zéro.
+  if (req.user.guest) rateLimit(`guest-search:${req.ip}`, Number(getSetting('demo.searchesPerHour')) || 20, 3600_000, 'La démonstration a ses limites : patiente un peu, ou crée un compte.');
   const mode = ['new', 'refine', 'more'].includes(req.body.mode) ? req.body.mode : 'new';
   const prompt = cleanText(req.body.prompt, maxLen);
   const parentUuid = req.body.parent ? cleanText(req.body.parent, 40) : null;

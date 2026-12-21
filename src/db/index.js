@@ -32,6 +32,9 @@ function applyMigrations(conn) {
     }
   }
   conn.exec(SCHEMA_SQL);
+  // 0.2 : comptes invités du mode démonstration.
+  const userCols = new Set(conn.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  if (!userCols.has('guest')) conn.exec('ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0');
 }
 
 /** Contrôle qu'une sauvegarde SQLite est intègre, compatible avec le schéma attendu et initialisable. */

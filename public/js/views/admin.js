@@ -27,7 +27,7 @@ export async function render(el) {
   el.innerHTML = `<div class="page admin admin-wide">
     <h1 class="h-page">Administration</h1>
     <p class="admin-stats">
-      <span><b>${nf(st.users)}</b> ${plural(st.users, 'compte')}</span><span><b>${nf(st.activeWeek)}</b> ${plural(st.activeWeek, 'actif', 'actifs')} cette semaine</span><span><b>${nf(st.searchesToday)}</b> ${plural(st.searchesToday, 'recherche')} aujourd'hui</span><span><b>${usd(st.month.spend)}</b> d'IA ce mois-ci</span>
+      <span><b>${nf(st.users)}</b> ${plural(st.users, 'compte')}</span><span><b>${nf(st.activeWeek)}</b> ${plural(st.activeWeek, 'actif', 'actifs')} cette semaine</span><span><b>${nf(st.searchesToday)}</b> ${plural(st.searchesToday, 'recherche')} aujourd'hui</span><span><b>${usd(st.month.spend)}</b> d'IA ce mois-ci</span>${st.guests || st.guestsToday ? `<span><b>${nf(st.guests)}</b> ${plural(st.guests, 'invité')} en démo (${nf(st.guestsToday)} aujourd'hui)</span>` : ''}
     </p>
 
     <div class="admin-tabs" role="tablist" aria-label="Sections d’administration">

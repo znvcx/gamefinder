@@ -122,8 +122,10 @@ export async function render(el) {
 
 function aiStatus(me) {
   if (!me.ai.available) {
-    if (me.ai.reason === 'quota') return `Tu as utilisé tes ${me.ai.quota?.limit ?? ''} recherches IA du jour : la recherche continue en mode simple (sans IA) jusqu'à demain.`;
+    if (me.ai.reason === 'quota' && !me.user.guest) return `Tu as utilisé tes ${me.ai.quota?.limit ?? ''} recherches IA du jour : la recherche continue en mode simple (sans IA) jusqu'à demain.`;
     if (me.ai.reason === 'budget') return "Le budget IA de l'instance est atteint pour ce mois : la recherche fonctionne en mode simple (sans IA).";
+    if (me.ai.reason === 'demo') return 'Pendant l’essai, la recherche fonctionne en mode simple (sans IA) : elle comprend les genres, les thèmes et les machines. <button type="button" class="link" data-convert>Crée un compte</button> pour garder ton profil.';
+    if (me.user.guest && me.ai.reason === 'quota') return `Tu as utilisé tes ${me.ai.quota?.limit ?? ''} recherches IA de l'essai : la recherche continue en mode simple (sans IA). <button type="button" class="link" data-convert>Crée un compte</button> pour en avoir davantage.`;
     return me.user.role === 'admin'
       ? `Aucun moteur IA n'est branché : la recherche comprend les genres, les thèmes et les machines, mais pas les nuances. <a href="#/admin">Brancher un moteur</a>`
       : "Aucun moteur IA n'est branché sur cette instance : la recherche comprend les genres, les thèmes et les machines, mais pas les nuances.";

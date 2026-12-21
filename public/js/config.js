@@ -37,6 +37,7 @@ export const CLIENT_DEFAULTS = {
   'behavior.requireOnboarding': false,
   'behavior.profileNudgeThreshold': 5,
   'behavior.maintenanceMode': false,
+  'behavior.demoMode': false,
   'behavior.maintenanceMessage': 'Une maintenance est en cours. Quelques fonctionnalités peuvent être ralenties.',
   'integrations.repoUrl': 'https://github.com/znvcx/gamefinder',
   'integrations.supportUrl': '',

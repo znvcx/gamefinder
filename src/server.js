@@ -17,12 +17,13 @@ import { trending } from './rawg/api.js';
 import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
 import { refreshAlerts } from './services/alerts.js';
 import { PAGES, renderShell, robotsTxt, sitemapXml, indexingAllowed } from './services/seo.js';
+import { demoEnabled, denyGuests, startGuestCleanup } from './services/demo.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 'loopback');
+app.set('trust proxy', config.trustProxy);
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -83,6 +84,7 @@ api.get('/about', (_req, res) => {
     // Pas encore d'administrateur : le formulaire d'inscription propose le code d'installation.
     setup: noAdmin ? { codeRequired: !!config.setupCode, firstUser: !q.one('SELECT 1 FROM users LIMIT 1') } : null,
     rawg: rawgStatus().configured,
+    demo: demoEnabled(),
     images: config.images,
     configVersion: getConfigVersion(),
     config: publicConfig(),
@@ -102,6 +104,8 @@ api.use('/shared', sharedRoutes);
 // Liens des e-mails (confirmation, désinscription) : ouverts sans connexion.
 api.use('/mail', mailPublicRouter);
 api.use(requireAuth);
+// Invités de la démonstration : ni import, ni clés personnelles, ni e-mails, ni partage public, ni échanges entre membres.
+api.use(['/admin', '/me/import', '/me/steam', '/me/engines', '/me/mail', '/me/password', '/me/email', '/me/link', '/shares', '/recos', '/match'], denyGuests);
 api.use('/me/import', jsonLarge, objectBody);
 api.use('/search', searchRoutes);
 api.use('/me/mail', mailMeRouter);
@@ -183,6 +187,8 @@ const server = app.listen(config.port, config.host, () => {
 
 // Envois d'e-mails et recherche des alertes en arrière-plan (seulement pour qui a demandé les e-mails).
 startMailScheduler({ refresh: refreshAlerts });
+// Comptes invités de la démonstration arrivés au bout de leur durée de vie.
+startGuestCleanup();
 
 let stopping = false;
 function shutdown(signal, code = 0) {

@@ -361,6 +361,16 @@ export async function render(el) {
     e.preventDefault();
     runImport(e.target, $('[data-import]', el));
   });
+  // Invité de la démonstration : les fonctions réservées aux comptes laissent place à l'invitation à en créer un.
+  if (u.guest) {
+    for (const s of el.querySelectorAll('#autres, #notifications, #connexion, #import, #steam-import, [data-engines]')) (s.closest('section') || s).remove();
+    $('.h-page', el).insertAdjacentHTML(
+      'afterend',
+      `<section class="panel"><h2>Tu es en mode essai</h2>
+        <p class="muted">Ce compte d'essai disparaît après ${u.guestTtlHours || 24} h sans visite. Avec un vrai compte, tu gardes tes avis, tes listes et tes recherches, et tu as accès à l'import de ta bibliothèque, au partage et au jeu à plusieurs.</p>
+        <button type="button" class="btn btn-lamp" data-convert>Crée un compte pour garder ton profil</button></section>`
+    );
+  }
   const box = $('[data-engines]', el);
   if (box) {
     const { engines } = await api.get('/me/engines');
