@@ -10,6 +10,7 @@ export const state = {
   companions: new Set(), // personnes cochées dans « Avec qui ? »
   seen: new Map(), // id → ce qu'on sait déjà d'un jeu vu dans une liste (titre, image…), pour ouvrir sa fiche sans attendre
   marks: new Map(), // ref → marque connue côté client, pour garder les vues synchrones
+  canGoBack: false, // la page en cours a été ouverte depuis l'application (le bouton « Retour » remonte l'historique)
 };
 
 export const go = (hash) => {

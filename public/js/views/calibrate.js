@@ -145,9 +145,9 @@ export async function render(el) {
     if (b) choose(b.dataset.choice);
   });
   const onKey = (e) => {
-    // Alt+← (retour), Ctrl+V… ne sont pas des avis ; une fiche ou une fenêtre ouverte par-dessus non plus.
+    // Alt+← (retour), Ctrl+V… ne sont pas des avis ; une fenêtre ouverte par-dessus non plus.
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-    if (document.body.classList.contains('sheet-open') || document.querySelector('dialog[open], .rate-pop')) return;
+    if (document.querySelector('dialog[open], .rate-pop')) return;
     if (e.target.closest?.('textarea, select, input:not([type=range])')) return;
     if (e.key in DIGITS) {
       e.preventDefault();

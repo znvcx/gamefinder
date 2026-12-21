@@ -48,9 +48,9 @@ Module identique dans chaque « Finder » (aucune dépendance entre projets : la
 
 ## Interface (`public/`)
 
-- `js/app.js` : routage par ancre. Une fiche (`#/j/<id>`) s'ouvre en panneau au-dessus de la vue en cours.
+- `js/app.js` : routage par ancre. La fiche d'un jeu (`#/j/<id>`) est une page comme les autres, avec son titre d'onglet ; « Retour » remonte l'historique, et chaque entrée d'historique garde sa position de défilement (`history.state.scrollY`) pour retrouver la liste là où on l'avait laissée.
 - L'accueil se charge en flux (`GET /api/home/stream`, NDJSON) : le serveur envoie chaque rangée dès qu'elle est prête, avec son rang, et `views/home.js` la place au bon endroit. `/api/home` renvoie le même contenu d'un bloc. Les images se chargent à l'approche de l'écran (`loading="lazy"`).
-- La fiche d'un jeu (`views/game.js`) se remplit en trois temps : `GET /api/game/<id>?lite=1` (le cœur), puis `/extras` (captures, vidéo, série) et `/similar` (jeux proches), demandés ensemble et rangés à leur place à l'arrivée. Elle s'ouvre aussitôt avec le titre et l'image déjà connus par la liste d'où l'on vient (`state.seen`), et `js/prefetch.js` demande le cœur dès que le pointeur s'attarde sur un jeu.
+- La fiche d'un jeu (`views/game.js`) se remplit en trois temps : `GET /api/game/<id>?lite=1` (le cœur), puis `/extras` (captures, vidéo, série) et `/similar` (jeux proches), demandés ensemble et rangés à leur place à l'arrivée. Elle s'affiche aussitôt avec le titre et l'image déjà connus par la liste d'où l'on vient (`state.seen`), et `js/prefetch.js` demande le cœur dès que le pointeur s'attarde sur un jeu.
 - Images : la vignette déjà en cache sert de fond, la version nette arrive en fondu (`.blurup`, `fadeIn`). Pendant que l'IA choisit, la recherche annonce les images des meilleurs candidats (`preview`) pour qu'elles soient déjà chargées.
 - `js/components.js` : vignettes, rangées, boutons d'avis (un seul écouteur), prix, captures, vidéo.
 - `js/rate.js` : le curseur de note, dans la fiche ou en petite fenêtre (bas d'écran sur téléphone) ; `bindRate` le relie à autre chose que le compte (premiers pas, calibrage).

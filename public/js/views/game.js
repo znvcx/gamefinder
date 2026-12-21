@@ -1,4 +1,4 @@
-// Fiche d'un jeu : un panneau plein écran par-dessus la vue en cours (qui reste en place dessous).
+// Fiche d'un jeu : une page à part entière (#/j/<id>), avec son adresse, son titre d'onglet et l'historique du navigateur.
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, vote, nf, hours, yearOf, press, money, toast, toastError, fadeIn, machines, copyText } from '../ui.js';
@@ -11,82 +11,31 @@ import { startSearch } from './home.js';
 import { extras, follow, bindExtras, warnings } from '../game-extras.js';
 
 let current = null;
-// Pendant que la fiche est ouverte, le reste de la page est hors d'atteinte (clavier, lecteurs d'écran).
-const setInert = (on) => document.querySelectorAll('#view, .top, .mobile-nav, .foot').forEach((el) => (el.inert = on));
-let lastFocus = null;
-let canBack = false;
-
-export function close() {
-  const sheet = document.getElementById('sheet');
-  if (!sheet || !current) return;
-  current = null;
-  sheet.classList.remove('open');
-  document.body.classList.remove('sheet-open');
-  setInert(false);
-  setTimeout(() => {
-    if (!current) sheet.innerHTML = '';
-  }, 260);
-  lastFocus?.focus?.({ preventScroll: true });
-}
-
-// Au doigt : tirer la fiche vers le bas, depuis le haut de la page, la ferme.
-function pullToClose(panel) {
-  const body = $('.sheet-body', panel);
-  let y0 = null;
-  let x0 = 0;
-  let dy = 0;
-  panel.addEventListener('touchstart', (e) => {
-    y0 = body.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
-    x0 = e.touches[0].clientX;
-    dy = 0;
-  }, { passive: true });
-  panel.addEventListener('touchmove', (e) => {
-    if (y0 === null) return;
-    const t = e.touches[0];
-    dy = t.clientY - y0;
-    if (dy <= 0 || Math.abs(t.clientX - x0) > dy) {
-      if (dy < 0 || Math.abs(t.clientX - x0) > 12) y0 = null;
-      panel.style.transform = '';
-      dy = 0;
-      return;
-    }
-    panel.style.transition = 'none';
-    panel.style.transform = `translateY(${Math.round(dy * 0.55)}px)`;
-  }, { passive: true });
-  panel.addEventListener('touchend', () => {
-    panel.style.transition = '';
-    panel.style.transform = '';
-    if (y0 !== null && dy > 120) leave();
-    y0 = null;
-    dy = 0;
-  });
-}
 
 function leave() {
-  if (canBack) history.back();
+  if (state.canGoBack) history.back();
   else go('#/');
 }
 
-export async function open(sheet, id, { canGoBack = false } = {}) {
+export async function render(root, rawId) {
+  const id = Number(rawId);
   const key = `g${id}`;
-  if (current === key) return;
-  if (!current) lastFocus = document.activeElement;
-  canBack = canGoBack;
   current = key;
-  document.body.classList.add('sheet-open');
-  setInert(true);
-  sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Fiche du jeu">
-      <button type="button" class="icon-btn sheet-close" aria-label="Fermer la fiche">${icon('x')}</button>
-      <div class="sheet-body" aria-busy="true">${instant(state.seen.get(id))}</div>
-    </div>`;
-  fadeIn(sheet);
-  requestAnimationFrame(() => sheet.classList.add('open'));
-  $('.sheet-close', sheet).addEventListener('click', leave);
-  pullToClose($('.sheet', sheet));
-  sheet.onkeydown = (e) => {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) leave();
+  const known = state.seen.get(id);
+  const tabTitle = document.title;
+  if (known?.title) document.title = `${known.title} · ${tabTitle}`;
+  root.innerHTML = `<article class="game-page">
+      <nav class="game-nav" aria-label="Fil de navigation">
+        <button type="button" class="link game-back" data-back>${icon('back')}<span>${state.canGoBack ? 'Retour' : "Retour à l'accueil"}</span></button>
+      </nav>
+      <div class="game-body" aria-busy="true">${instant(known)}</div>
+    </article>`;
+  fadeIn(root);
+  $('[data-back]', root).addEventListener('click', leave);
+  const done = () => {
+    if (current === key) current = null;
+    document.title = tabTitle;
   };
-  $('.sheet-close', sheet).focus();
 
   // Le cœur de la fiche, les captures et les jeux proches partent ensemble ; chacun s'affiche à son arrivée.
   const core = takeGame(id);
@@ -94,22 +43,24 @@ export async function open(sheet, id, { canGoBack = false } = {}) {
   const similarP = api.get(`/game/${id}/similar`);
   extrasP.catch(() => {});
   similarP.catch(() => {});
+  const body = $('.game-body', root);
   let d;
   try {
     d = await core;
   } catch (err) {
-    if (current !== key) return;
-    $('.sheet-body', sheet).innerHTML = `<div class="empty"><h2>Fiche indisponible</h2><p>${esc(err.message)}</p></div>`;
-    return;
+    if (current === key) body.innerHTML = `<div class="empty"><h1>Fiche indisponible</h1><p>${esc(err.message)}</p></div>`;
+    return done;
   }
-  if (current !== key) return;
-  paint(sheet, d);
-  fill($('.sheet-body', sheet), d, key, extrasP, similarP);
+  if (current !== key) return done;
+  document.title = `${d.title} · ${tabTitle}`;
+  paint(body, d);
+  fill(body, d, key, extrasP, similarP);
+  return done;
 }
 
 /** Le haut de la fiche, tout de suite : titre et image déjà connus par la liste d'où l'on vient. */
 function instant(h) {
-  if (!h) return '<div class="sheet-skeleton"></div>';
+  if (!h) return '<div class="game-skeleton"></div>';
   const facts = [yearOf(h), machines(h, 3)].filter(Boolean);
   return `<section class="hero">
     ${heroArt(h.image)}
@@ -160,10 +111,8 @@ function fill(body, d, key, extrasP, similarP) {
 
 const ESRB = { everyone: 'Tout public', 'everyone-10-plus': 'Dès 10 ans', teen: 'Dès 13 ans', mature: 'Dès 17 ans', 'adults-only': 'Adultes' };
 
-function paint(sheet, d) {
-  const body = $('.sheet-body', sheet);
+function paint(body, d) {
   body.removeAttribute('aria-busy');
-  body.scrollTop = 0;
   const pitch = state.pitches.get(d.ref);
   const facts = [yearOf(d), d.playtime ? `environ ${hours(d.playtime)}` : '', ESRB[d.esrb]].filter(Boolean);
   const studios = d.developers.map((s) => `<a href="#/studio/${s.id}">${esc(s.name)}</a>`).join(', ');
@@ -186,8 +135,8 @@ function paint(sheet, d) {
         <div class="hero-rate">${rating(d)}</div>
       </div>
     </section>
-    <div class="sheet-grid">
-      <div class="sheet-main">
+    <div class="game-grid">
+      <div class="game-main">
         ${pitch?.pitch ? `<aside class="why"><p class="why-label">Pourquoi pour toi${pitch.score ? ` <span>${pitch.score} %</span>` : ''}</p><p>${esc(pitch.pitch)}</p></aside>` : ''}
         ${warnings(d)}
         ${extras(d)}
@@ -203,7 +152,7 @@ function paint(sheet, d) {
             : ''
         }
       </div>
-      <aside class="sheet-side">
+      <aside class="game-side">
         ${showPrices ? `<section class="buy" data-buy aria-live="polite"><h2 class="h-small">Prix sur PC</h2><p class="muted small">Je compare les boutiques…</p></section>` : ''}
         <div data-slot="stores"></div>
         ${follow(d)}
@@ -221,7 +170,7 @@ function paint(sheet, d) {
     </div>
     ${d.seriesCount > 0 ? `<div data-slot="series">${rowSkeleton(6)}</div>` : ''}
     <div data-slot="similar">${rowSkeleton()}</div>
-    <div class="sheet-cta">
+    <div class="game-cta">
       <button type="button" class="btn btn-ghost" data-like-this>${icon('search')}<span>Trouver des jeux comme celui-ci</span></button>
     </div>`;
 

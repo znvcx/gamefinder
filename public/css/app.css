@@ -58,7 +58,6 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
-body.sheet-open { overflow: hidden; }
 img { display: block; max-width: 100%; }
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -425,19 +424,13 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .leader-detail { margin-top: 0.6rem; color: var(--mist); font-size: var(--t-sm); min-height: 1.5em; }
 
 /* ---------------------------------------------------------------- fiche */
-#sheet { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-#sheet.open { pointer-events: auto; }
-#sheet::before { content: ''; position: absolute; inset: 0; background: rgba(7, 10, 22, 0.6); backdrop-filter: blur(6px); opacity: 0; transition: opacity 0.25s; }
-#sheet.open::before { opacity: 1; }
-.sheet {
-  position: absolute; inset: 2.5vh 0 0; margin: 0 auto; max-width: 84rem; border-radius: 22px 22px 0 0; overflow: hidden;
-  background: var(--night); box-shadow: 0 -20px 80px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); border-bottom: 0;
-  transform: translateY(5%); opacity: 0; transition: transform 0.35s var(--ease), opacity 0.25s;
-}
-#sheet.open .sheet { transform: none; opacity: 1; }
-.sheet-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3; }
-.sheet-body { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
-.sheet-skeleton { height: 60vh; background: linear-gradient(160deg, var(--velvet), var(--night)); animation: pulse 1.6s infinite; }
+/* La fiche est une page : le contenu suit dans le flux normal, sans panneau ni barre de défilement à part. */
+.game-page { position: relative; max-width: 84rem; margin: 0 auto; padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+.game-nav { position: absolute; top: 1rem; left: clamp(1rem, 4vw, 3rem); z-index: 2; }
+.game-back { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45em 0.9em 0.45em 0.7em; border-radius: 999px; background: rgba(13, 19, 38, 0.62); backdrop-filter: blur(10px); border: 1px solid var(--line-2); color: var(--silver-hi); text-decoration: none; }
+.game-back:hover { color: var(--lamp); }
+.game-back .i { width: 1.1em; height: 1.1em; }
+.game-skeleton { height: 60vh; background: linear-gradient(160deg, var(--velvet), var(--night)); animation: pulse 1.6s infinite; }
 .hero { position: relative; min-height: min(68vh, 640px); display: flex; align-items: flex-end; isolation: isolate; }
 .hero-art { position: absolute; inset: 0; z-index: -1; }
 .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
@@ -448,8 +441,8 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .hero-genres { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .hero-rate { width: min(100%, 26rem); padding: 0.85rem 1rem 0.7rem; border-radius: 16px; border: 1px solid var(--line-2); background: rgba(13, 19, 38, 0.62); backdrop-filter: blur(10px); }
-.sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: clamp(1.5rem, 4vw, 3.5rem); padding: 1.5rem clamp(1rem, 4vw, 3rem) 1rem; }
-.sheet-main { display: grid; gap: 1.25rem; align-content: start; }
+.game-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: clamp(1.5rem, 4vw, 3.5rem); padding: 1.5rem clamp(1rem, 4vw, 3rem) 1rem; }
+.game-main { display: grid; gap: 1.25rem; align-content: start; }
 .why { padding: 1rem 1.25rem; border-radius: 14px; border-left: 3px solid var(--lamp); background: rgba(255, 131, 96, 0.07); }
 .why-label { font: 600 var(--t-lg) / 1.2 var(--display); color: var(--lamp); margin-bottom: 0.35rem; }
 .why-label span { color: var(--silver-hi); margin-left: 0.4rem; }
@@ -459,7 +452,7 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .h-small { font: 600 var(--t-lg) / 1.2 var(--display); letter-spacing: 0.01em; margin-bottom: 0.6rem; }
 .h-small small { font: 400 var(--t-sm) var(--text); color: var(--mist); }
 .themes p { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.sheet-side { display: grid; gap: 1.5rem; align-content: start; }
+.game-side { display: grid; gap: 1.5rem; align-content: start; }
 .facts { margin: 0; display: grid; gap: 0.8rem; }
 .facts div { display: grid; gap: 0.1rem; }
 .facts dt { font-size: var(--t-xs); color: var(--mist); }
@@ -469,9 +462,9 @@ button.chip:hover { border-color: var(--silver); color: var(--silver-hi); }
 .links { display: flex; gap: 1.25rem; font-size: var(--t-sm); }
 .links a { display: inline-flex; gap: 0.3rem; align-items: center; color: var(--mist); }
 .links .i, .where .i { width: 0.9em; height: 0.9em; }
-.sheet .row { margin-top: 1.5rem; }
-.sheet .row-head, .sheet .row-track { padding-inline: clamp(1rem, 4vw, 3rem); }
-.sheet-cta { padding: 1.5rem clamp(1rem, 4vw, 3rem) 0; }
+.game-page .row { margin-top: 1.5rem; }
+.game-page .row-head, .game-page .row-track { padding-inline: clamp(1rem, 4vw, 3rem); }
+.game-cta { padding: 1.5rem clamp(1rem, 4vw, 3rem) 0; }
 
 /* ---------------------------------------------------------------- bande-annonce */
 dialog.trailer { width: min(1200px, 94vw, (100dvh - 8rem) * 16 / 9); padding: 0; border: 0; background: #000; border-radius: 14px; overflow: visible; }
@@ -737,7 +730,7 @@ dialog.pop::backdrop { background: rgba(4, 6, 14, 0.7); backdrop-filter: blur(3p
   .stage-art.on { opacity: 0.35; }
   .feature { justify-self: start; text-align: left; justify-items: start; }
   .feature .meta, .feature-actions { justify-content: flex-start; }
-  .sheet-grid { grid-template-columns: 1fr; }
+  .game-grid { grid-template-columns: 1fr; }
   .auth-inner { grid-template-columns: 1fr; }
   .wall-track { inset: 0; }
   .wall::after { background: linear-gradient(to top, var(--night) 25%, rgba(13, 19, 38, 0.8)); }
@@ -750,7 +743,6 @@ dialog.pop::backdrop { background: rgba(4, 6, 14, 0.7); backdrop-filter: blur(3p
   .pick-feature .pick-title { font-size: var(--t-2xl); }
   .pick-foot .marks { margin-left: 0; }
   .leader { flex-direction: column; align-items: flex-start; }
-  .sheet { inset: 0; border-radius: 0; }
   .users thead { display: none; }
   .users tr { display: grid; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
   .users td { border: 0; padding: 0.2rem 0; }
@@ -891,7 +883,7 @@ dialog.pop::backdrop { background: rgba(4, 6, 14, 0.7); backdrop-filter: blur(3p
   .hero-actions .marks { display: contents; }
   .hero-rate { width: 100%; }
   .hero-actions .mark { justify-content: center; padding: 0.7em 0.4em; white-space: nowrap; }
-  .sheet-grid { padding-top: 1rem; gap: 1.5rem; }
+  .game-grid { padding-top: 1rem; gap: 1.5rem; }
   .overview { font-size: var(--t-md); }
 
   /* Listes et pages */

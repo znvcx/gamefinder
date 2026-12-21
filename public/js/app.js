@@ -32,6 +32,7 @@ const routes = [
   [/^#?\/?$/, home, 'home'],
   [/^#\/r\/en-cours$/, results, 'home'],
   [new RegExp(`^#/r/${UUID}$`, 'i'), results, 'home'],
+  [/^#\/j\/(\d+)$/, game, ''],
   [/^#\/studio\/(\d+)$/, studio, ''],
   [new RegExp(`^#/liste/l/${UUID}$`, 'i'), library, 'liste'],
   [/^#\/liste(?:\/(\w+))?$/, library, 'liste'],
@@ -48,7 +49,6 @@ const routes = [
   [/^#\/a-propos$/, about, ''],
   [/^#\/changelog$/, changelog, ''],
 ];
-const GAME_RE = /^#\/j\/(\d+)$/;
 // Pages lisibles sans compte : un partage, un lien de nouveau mot de passe, « À propos », les Change Logs.
 // Le troisième champ garde la page dans la coque quand la personne est connectée.
 const PUBLIC = [
@@ -113,7 +113,6 @@ function shell() {
       <a href="#/liste" data-nav="liste">${icon('bookmark')}Ma liste</a>
       <a href="#/recherches" data-nav="recherches">${icon('history')}Recherches</a>
     </nav>
-    <div id="sheet"></div>
     ${footer()}`;
   shellCleanup?.();
   const ac = new AbortController();
@@ -226,7 +225,6 @@ async function route() {
     shellCleanup?.();
     shellCleanup = null;
     currentKey = null;
-    game.close();
     app.innerHTML = '';
     cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
     return;
@@ -242,15 +240,8 @@ async function route() {
     return;
   }
   if (!$('#view')) shell();
-
-  const t = GAME_RE.exec(hash);
-  if (t) {
-    // Une fiche s'ouvre par-dessus la vue en cours ; ouverte directement, l'accueil est dessous.
-    if (!currentKey) await renderView('#/');
-    await game.open($('#sheet'), Number(t[1]), { canGoBack: inAppNav > 0 });
-    return;
-  }
-  game.close();
+  // Une page ouverte depuis l'application peut revenir en arrière ; ouverte d'un lien, elle ramène à l'accueil.
+  state.canGoBack = inAppNav > 0;
   await renderView(hash);
 }
 
@@ -282,6 +273,28 @@ async function renderView(hash) {
       root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
     }
   });
+  restoreScroll();
+}
+
+// Revenir en arrière (depuis la fiche d'un jeu, par exemple) retrouve la page là où on l'avait laissée.
+// La position est gardée dans l'entrée d'historique : une page neuve n'en a pas et commence en haut.
+const savedScroll = () => Number(history.state?.scrollY) || 0;
+window.addEventListener(
+  'scroll',
+  debounce(() => history.replaceState({ ...(history.state || {}), scrollY: Math.round(window.scrollY) }, ''), 120),
+  { passive: true }
+);
+function restoreScroll() {
+  const y = savedScroll();
+  if (!y) return;
+  // Les rangées arrivent en flux : on réessaie le temps que la page atteigne sa hauteur.
+  let tries = 0;
+  const tick = () => {
+    if (savedScroll() !== y) return;
+    window.scrollTo({ top: y });
+    if (Math.abs(window.scrollY - y) > 2 && ++tries < 20) setTimeout(tick, 100);
+  };
+  tick();
 }
 
 // La vue de résultats remplace l'adresse « en cours » par celle de la recherche enregistrée.
