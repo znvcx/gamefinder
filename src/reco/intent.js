@@ -36,6 +36,9 @@ Schema:
   "plot": string,               // one English sentence: the experience the user wants
   "avoid": string,              // one English sentence: what to avoid, or ""
   "includePlayed": boolean,     // true only if the user wants to replay games
+  "languages": string[],        // ISO 2-letter codes only if requested, e.g. ["fr"] for "en français"
+  "controller": boolean,        // true only if the user asks for controller/gamepad support
+  "deck": boolean,              // true only if the user asks for Steam Deck compatibility
   "candidates": [{"title": string, "year": number}]
 }
 
@@ -105,6 +108,9 @@ export function sanitizeIntent(raw = {}, fallbackSummary = '') {
     plot: cleanText(raw.plot, 400),
     avoid: cleanText(raw.avoid, 300),
     includePlayed: raw.includePlayed === true,
+    languages: [...new Set(strList(raw.languages, 5, 5).map((s) => s.toLowerCase()).filter((s) => /^[a-z]{2}$/.test(s)))],
+    controller: raw.controller === true,
+    deck: raw.deck === true,
     candidates: titles(raw.candidates, 18),
   };
 }
@@ -178,6 +184,9 @@ export function heuristicIntent(prompt) {
   if (budget) intent.priceMax = Number(budget[1]);
   else if (has('gratuits?|free|free ?-?to ?-?play')) intent.priceMax = 0;
   if (has('bien notes?|chefs? ?-?d oeuvre|meilleurs?|acclames?|masterpiece|excellents?')) intent.minRating = 80;
+  if (has('en francais|en fr|vf|vostfr|in french|langue francaise|traduite?s? en francais')) intent.languages = ['fr'];
+  if (has('manette|gamepad|controller')) intent.controller = true;
+  if (has('steam ?deck|sur deck')) intent.deck = true;
 
   intent.summary = heuristicSummary(intent);
   intent.plot = cleanText(prompt, 400);
@@ -193,6 +202,9 @@ function heuristicSummary(intent) {
   if (intent.platforms.length) bits.push(`sur ${intent.platforms.map((id) => platformOf(id).name).join(' ou ')}`);
   if (intent.yearFrom || intent.yearTo) bits.push(intent.yearFrom && intent.yearTo ? `sortis entre ${intent.yearFrom} et ${intent.yearTo}` : intent.yearFrom ? `sortis depuis ${intent.yearFrom}` : `sortis avant ${intent.yearTo + 1}`);
   if (intent.hoursMax) bits.push(`en ${intent.hoursMax} h au plus`);
+  if (intent.languages.includes('fr')) bits.push('en français');
+  if (intent.controller) bits.push('à la manette');
+  if (intent.deck) bits.push('sur Steam Deck');
   if (intent.popularity === 'hidden') bits.push('plutôt méconnus');
   return bits.length ? `${head} ${bits.join(', ')}.` : what.length ? `${head}.` : 'Des jeux qui correspondent à ta demande et à tes goûts.';
 }
@@ -212,6 +224,9 @@ export function refineHeuristicIntent(previous, prompt) {
   if (delta.yearFrom !== null || delta.yearTo !== null) [base.yearFrom, base.yearTo] = [delta.yearFrom, delta.yearTo];
   if (delta.hoursMax !== null || delta.hoursMin !== null) [base.hoursMax, base.hoursMin] = [delta.hoursMax, delta.hoursMin];
   for (const k of ['priceMax', 'minRating']) if (delta[k] !== null) base[k] = delta[k];
+  if (delta.languages.length) base.languages = [...new Set([...base.languages, ...delta.languages])].slice(0, 5);
+  if (delta.controller) base.controller = true;
+  if (delta.deck) base.deck = true;
   if (delta.popularity !== 'any') base.popularity = delta.popularity;
   base.plot = cleanText(base.plot ? `${base.plot}. ${delta.plot}` : delta.plot, 400);
   base.summary = heuristicSummary(base);
@@ -236,6 +251,9 @@ export function intentChips(intent) {
   if (intent.minRating) add('rating', `Presse : ${intent.minRating} et plus`);
   if (intent.popularity === 'hidden') add('popularity', 'Pépites méconnues');
   if (intent.popularity === 'mainstream') add('popularity', 'Grands succès');
+  for (const l of intent.languages) add('language', l === 'fr' ? 'En français' : `Langue : ${l.toUpperCase()}`);
+  if (intent.controller) add('controller', 'À la manette');
+  if (intent.deck) add('deck', 'Steam Deck');
   for (const s of intent.studios) add('studio', s);
   for (const s of intent.similarTo) add('similar', `Comme ${s.title}`);
   return chips;

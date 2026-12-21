@@ -2,14 +2,19 @@
 import { api } from './api.js';
 import { state, setMark, markFor } from './state.js';
 import { cfg } from './config.js';
-import { esc, img, icon, toast, toastError, $, $$, yearOf, machines, usd, shortDate, appUrl, copyText } from './ui.js';
+import { esc, img, icon, toast, toastError, $, $$, yearOf, machines, money, shortDate, appUrl, copyText } from './ui.js';
 import { band } from './score.js';
 import { rateButton } from './rate.js';
 
 export const gameHref = (t) => `#/j/${t.id}`;
 
-/** Prix en une ligne : remise, montant, boutique. */
-export const priceTag = (p) => (p ? `${p.savings >= 5 ? `<b class="price-cut">-${p.savings} %</b>` : ''}<span>${usd(p.price)}</span>` : '');
+/** Prix en une ligne : remise, montant, devise (avec ≈ si converti). */
+export const priceTag = (p) => {
+  if (!p) return '';
+  const cur = p.currency || 'USD';
+  const note = p.converted ? ' title="Prix converti"' : '';
+  return `${p.savings >= 5 ? `<b class="price-cut">-${p.savings} %</b>` : ''}<span${note}>${money(p.price, cur, { approx: !!p.converted })}</span>`;
+};
 
 /** Remplit les emplacements [data-price] encore vides, en une seule demande. */
 export async function loadPrices(root) {

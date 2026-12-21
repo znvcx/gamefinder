@@ -1,7 +1,7 @@
 // Fiche d'un jeu : un panneau plein écran par-dessus la vue en cours (qui reste en place dessous).
 import { api } from '../api.js';
 import { state, go } from '../state.js';
-import { esc, img, icon, $, vote, nf, hours, yearOf, press, usd, toastError, fadeIn, machines } from '../ui.js';
+import { esc, img, icon, $, vote, nf, hours, yearOf, press, money, toast, toastError, fadeIn, machines, copyText } from '../ui.js';
 import { cfg } from '../config.js';
 import { genreLabel, tagLabel, themesOf, THEMES } from '../vocab.js';
 import { marks, row, rowSkeleton, bindRows, openTrailer, openShots, ambient, openShare, openListPicker } from '../components.js';
@@ -136,9 +136,11 @@ function fill(body, d, key, extrasP, similarP) {
   extrasP.then(
     (x) => {
       if (!live()) return;
-      Object.assign(d, { screenshots: x.screenshots, trailer: x.trailer, series: x.series });
+      Object.assign(d, { screenshots: x.screenshots, trailer: x.trailer, series: x.series, stores: x.stores || [], steam: x.steam || null });
       if (x.trailer) $('.hero-actions', body)?.insertAdjacentHTML('afterbegin', `<button type="button" class="btn btn-lamp" data-trailer>${icon('play')}<span>Voir la vidéo</span></button>`);
       swap('shots', shotsHtml(d));
+      swap('steam', steamInfoHtml(d.steam));
+      swap('stores', storesHtml(d.stores));
       swap('series', row({ id: 'series', title: 'Dans la même série', hint: "Dans l'ordre de sortie", items: d.series }));
       // Jeu sans image de couverture : une capture fait l'affaire.
       if (!(d.image || d.art) && x.screenshots[0]) {
@@ -148,7 +150,7 @@ function fill(body, d, key, extrasP, similarP) {
         ambient(x.screenshots[0]);
       }
     },
-    () => live() && (swap('shots', ''), swap('series', ''))
+    () => live() && (swap('shots', ''), swap('steam', ''), swap('stores', ''), swap('series', ''))
   );
   similarP.then(
     (x) => live() && swap('similar', row({ id: 'similar', title: 'Dans la même veine', hint: 'Mêmes thèmes, mêmes genres', items: x.similar })),
@@ -190,6 +192,7 @@ function paint(sheet, d) {
         ${warnings(d)}
         ${extras(d)}
         <div data-slot="shots"></div>
+        <div data-slot="steam"></div>
         <section class="about-game"><h2 class="h-small">Présentation</h2>
           <div class="overview clamp" data-overview ${d.overview ? 'lang="en"' : ''}>${paragraphs(d.overview || 'Pas de présentation disponible pour ce jeu.')}</div>
           <p class="form-actions"><button type="button" class="link" data-more hidden>Lire la suite</button>${d.canTranslate ? `<button type="button" class="link" data-translate>${icon('lang')} Traduire</button>` : ''}</p>
@@ -202,6 +205,7 @@ function paint(sheet, d) {
       </div>
       <aside class="sheet-side">
         ${showPrices ? `<section class="buy" data-buy aria-live="polite"><h2 class="h-small">Prix sur PC</h2><p class="muted small">Je compare les boutiques…</p></section>` : ''}
+        <div data-slot="stores"></div>
         ${follow(d)}
         <dl class="facts">
           ${d.votes > 0 ? `<div><dt>Note des joueurs</dt><dd><b>${vote(d.vote)}</b>/5 <small>${nf(d.votes)} votes</small></dd></div>` : ''}
@@ -260,7 +264,16 @@ function paint(sheet, d) {
     if (sh) openShots(d.screenshots, Number(sh.dataset.shot), d.title);
     const th = e.target.closest('[data-theme]');
     if (th) startSearch({ mode: 'new', prompt: `Des jeux sur le thème « ${th.dataset.theme} », dans l'esprit de ${d.title}` });
-    if (e.target.closest('[data-share]')) openShare('game', d.ref);
+    if (e.target.closest('[data-share]')) {
+      if (navigator.share) {
+        api.post('/shares', { kind: 'game', target: d.ref }).then(({ token }) => {
+          const url = `${location.origin}${location.pathname.replace(/\/+$/, '')}/s/${token}`;
+          navigator.share({ title: d.title, url }).catch(() => {});
+        }).catch(() => openShare('game', d.ref));
+      } else {
+        openShare('game', d.ref);
+      }
+    }
     if (e.target.closest('[data-lists]'))
       openListPicker(d, d.lists, {
         onChange: (lists) => {
@@ -274,7 +287,42 @@ function paint(sheet, d) {
 
 const paragraphs = (t) => esc(t).split(/\n+/).filter(Boolean).map((p) => `<p>${p}</p>`).join('');
 
-/** Meilleur prix et offres des autres boutiques (CheapShark). */
+function storesHtml(stores) {
+  if (!Array.isArray(stores) || !stores.length) return '';
+  const consoleStores = stores.filter((s) => s.kind === 'console');
+  if (!consoleStores.length) return '';
+  return `<section class="buy" style="margin-top:1rem"><h2 class="h-small">Boutiques console</h2>
+    <p class="small muted">Disponible sur : ${consoleStores.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.store)}</a>`).join(', ')}</p></section>`;
+}
+
+function steamInfoHtml(s) {
+  if (!s) return '';
+  const rows = [];
+  if (s.french?.interface) {
+    const parts = [s.french.interface ? 'interface' : '', s.french.audio ? 'voix' : '', s.french.subtitles ? 'sous-titres' : ''].filter(Boolean);
+    rows.push(`<div><dt>Français</dt><dd>${esc(parts.join(', '))}</dd></div>`);
+  } else if (s.languages?.length) {
+    rows.push(`<div><dt>Langues</dt><dd>${esc(s.languages.slice(0, 6).join(', '))}</dd></div>`);
+  }
+  if (s.controller) {
+    const lbl = s.controller === 'full' ? 'Prise en charge complète' : s.controller === 'partial' ? 'Partielle' : 'Non prise en charge';
+    rows.push(`<div><dt>Manette</dt><dd>${lbl}</dd></div>`);
+  }
+  if (s.deck) {
+    const lbl = s.deck === 'verified' ? 'Vérifié' : s.deck === 'playable' ? 'Jouable' : 'Non compatible';
+    rows.push(`<div><dt>Steam Deck</dt><dd>${lbl}</dd></div>`);
+  }
+  if (s.reviews) {
+    rows.push(`<div><dt>Avis francophones</dt><dd><b>${s.reviews.percent} %</b> positifs (${nf(s.reviews.total)} avis)</dd></div>`);
+  }
+  if (s.minimumReq) {
+    rows.push(`<div><dt>Config minimale</dt><dd class="small muted">${esc(s.minimumReq)}</dd></div>`);
+  }
+  if (!rows.length) return '';
+  return `<section class="about-game" style="margin-top:1.25rem"><h2 class="h-small">Bon à savoir <small class="muted" style="font-weight:400">(Steam)</small></h2><dl class="facts">${rows.join('')}</dl></section>`;
+}
+
+/** Meilleur prix et offres des autres boutiques, convertis dans la devise du compte, avec prix cible. */
 async function loadBuy(box, d) {
   let p;
   try {
@@ -287,14 +335,53 @@ async function loadBuy(box, d) {
     box.innerHTML = '<h2 class="h-small">Prix sur PC</h2><p class="muted small">Aucune offre connue dans les boutiques suivies.</p>';
     return;
   }
+  const cur = p.currency || 'USD';
+  const approx = !!p.converted;
+  const fmt = (v) => money(v, cur, { approx });
   const link = (o, inner, cls = '') => `<a class="${cls}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
   const lowest = p.low !== null && p.price <= p.low + 0.01;
+  const targetData = d.mark?.wishlist
+    ? await api.get('/me/targets').then((r) => (r.targets || []).find((t) => t.gameId === d.id) || null).catch(() => null)
+    : null;
+  const suggested = Math.max(1, Math.round((p.low !== null ? p.low : p.price * 0.7) * 100) / 100);
+  const curSym = cur === 'EUR' ? '€' : cur === 'CHF' ? 'CHF' : '$';
+  const targetHtml = d.mark?.wishlist
+    ? `<div class="target-box" style="margin-top:.85rem;padding-top:.75rem;border-top:1px solid rgba(255,255,255,.1)">
+        <label class="small muted" for="price-target-input">Me prévenir sous (${esc(curSym)})</label>
+        <div style="display:flex;gap:.4rem;margin-top:.3rem">
+          <input id="price-target-input" type="number" step="0.5" min="0.01" class="input" style="max-width:110px" value="${targetData ? esc(targetData.target) : ''}" placeholder="${esc(suggested)}">
+          <button type="button" class="btn btn-ghost" data-target-save>${targetData ? 'Modifier' : 'Suivre'}</button>
+          ${targetData ? '<button type="button" class="btn btn-ghost" data-target-del title="Supprimer le prix cible">×</button>' : ''}
+        </div>
+      </div>`
+    : '';
   box.innerHTML = `<h2 class="h-small">Prix sur PC</h2>
-    <p class="buy-best"><b>${usd(p.price)}</b>${p.savings >= 5 ? `<s>${usd(p.retail)}</s><span class="price-cut">-${p.savings} %</span>` : ''}</p>
+    <p class="buy-best"><b>${fmt(p.price)}</b>${p.savings >= 5 ? `<s>${fmt(p.retail)}</s><span class="price-cut">-${p.savings} %</span>` : ''}</p>
     ${link(p, `${icon('price')}<span>Voir chez ${esc(p.store)}</span>`, 'btn btn-lamp btn-block')}
-    ${p.low !== null ? `<p class="small muted">${lowest ? "C'est son prix le plus bas connu." : `Prix le plus bas connu : ${usd(p.low)}.`}</p>` : ''}
-    ${p.deals.length > 1 ? `<ul class="buy-more">${p.deals.slice(1).map((o) => `<li>${link(o, `<span>${esc(o.store)}</span><b>${usd(o.price)}</b>`)}</li>`).join('')}</ul>` : ''}
-    <p class="small muted">En dollars, d'après <a href="https://www.cheapshark.com" target="_blank" rel="noopener">CheapShark</a>. Le prix en euros peut différer.</p>`;
+    ${p.low !== null ? `<p class="small muted">${lowest ? "C'est son prix le plus bas connu." : `Prix le plus bas connu : ${fmt(p.low)}.`}</p>` : ''}
+    ${p.deals.length > 1 ? `<ul class="buy-more">${p.deals.slice(1).map((o) => `<li>${link(o, `<span>${esc(o.store)}</span><b>${fmt(o.price)}</b>`)}</li>`).join('')}</ul>` : ''}
+    ${targetHtml}
+    <p class="small muted">${approx ? 'Prix converti automatiquement. ' : ''}D'après <a href="https://www.cheapshark.com" target="_blank" rel="noopener">CheapShark</a>.</p>`;
+  $('[data-target-save]', box)?.addEventListener('click', async () => {
+    const val = Number($('#price-target-input', box).value);
+    if (!Number.isFinite(val) || val <= 0) return toastError('Indique un montant valide.');
+    try {
+      await api.put(`/me/targets/${d.id}`, { target: val, currency: cur });
+      toast(`Prix cible enregistré (${money(val, cur)}).`);
+      loadBuy(box, d);
+    } catch (err) {
+      toastError(err);
+    }
+  });
+  $('[data-target-del]', box)?.addEventListener('click', async () => {
+    try {
+      await api.del(`/me/targets/${d.id}`);
+      toast('Prix cible retiré.');
+      loadBuy(box, d);
+    } catch (err) {
+      toastError(err);
+    }
+  });
 }
 
 function affinityText(a) {

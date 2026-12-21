@@ -34,8 +34,17 @@ export const nf = (n) => Number(n || 0).toLocaleString('fr-FR');
 export const vote = (v) => String(Number(v || 0).toFixed(1)).replace('.', ',');
 /** Durée moyenne d'une partie complète. */
 export const hours = (h) => (h ? `${nf(h)}\u00a0h` : '');
-/** Les prix de CheapShark sont en dollars. */
-export const usd = (v) => (Number(v) === 0 ? 'Gratuit' : `${Number(v || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`);
+/** Formate un montant dans la devise voulue (« 9,20 € », « 8,80 CHF », « 10,00 $ »). */
+export function money(v, currency = 'USD', { approx = false } = {}) {
+  const n = Number(v || 0);
+  if (n === 0) return 'Gratuit';
+  const c = String(currency || 'USD').toUpperCase();
+  const num = n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const suffix = c === 'EUR' ? '€' : c === 'CHF' ? 'CHF' : '$';
+  return `${approx ? '≈\u00a0' : ''}${num}\u00a0${suffix}`;
+}
+/** Les prix bruts en dollars (coûts IA ou repli). */
+export const usd = (v) => money(v, 'USD');
 export const yearOf = (t) => (t.year ? String(t.year) : t.tba ? 'Date à venir' : '');
 
 /** Les machines principales d'un jeu, en abrégé. */

@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { state, go } from '../state.js';
 import { esc, img, icon, $, yearOf, debounce, toast, toastError } from '../ui.js';
+import { cfg } from '../config.js';
 import { genreLabel } from '../vocab.js';
 import { prefsPicker, platformPicker, bindTastes, readTastes } from '../tastes.js';
 import { openRate } from '../rate.js';
@@ -47,7 +48,7 @@ export async function render(el) {
         <span data-status aria-live="polite"></span>
       </div>
       <div class="welcome-actions">
-        <a href="#/" class="link" data-later>Plus tard</a>
+        <a href="#/" class="link" data-later>${cfg('behavior.requireOnboarding') ? 'Plus tard' : 'Passer, je veux chercher'}</a>
         <button type="button" class="link" data-back hidden>Retour</button>
         <button type="button" class="btn btn-lamp" data-next></button>
       </div>
@@ -225,6 +226,7 @@ export async function render(el) {
     refresh();
     try {
       const { saved, me } = await api.post('/welcome', { rated: [...picks].map(([ref, rating]) => ({ ref, rating })), ...readTastes($('.welcome-tastes', el)) });
+      api.post('/me/onboarding-event', { event: 'done' }).catch(() => {});
       state.me = me;
       toast(saved ? `Profil créé à partir de ${saved} jeu${saved > 1 ? 'x' : ''}. Voici tes premières suggestions.` : 'Profil créé. Voici tes premières suggestions.', { kind: 'ok' });
       go('#/');
@@ -235,5 +237,9 @@ export async function render(el) {
     }
   });
 
+  $('[data-later]', el)?.addEventListener('click', () => {
+    api.post('/me/onboarding-event', { event: 'skip' }).catch(() => {});
+  });
+  api.post('/me/onboarding-event', { event: 'start' }).catch(() => {});
   refresh();
 }

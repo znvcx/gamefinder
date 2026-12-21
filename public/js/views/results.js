@@ -194,6 +194,7 @@ function paint(el, s, { fresh = false } = {}) {
       </div>
     </form>
     ${footer(s)}
+    ${rejectedPanel(s)}
   </div>`;
 
   const first = s.items.find((i) => i.image);
@@ -211,7 +212,22 @@ function paint(el, s, { fresh = false } = {}) {
     if (f) refine(s, f.dataset.follow);
     const d = e.target.closest('[data-drop]');
     if (d) refine(s, `Retire ce critère : ${d.dataset.drop}`);
-    if (e.target.closest('[data-share]')) openShare('search', s.id);
+    if (e.target.closest('[data-share]')) {
+      if (navigator.share) {
+        api.post('/shares', { kind: 'search', target: s.id }).then(({ token }) => {
+          const url = `${location.origin}${location.pathname.replace(/\/+$/, '')}/s/${token}`;
+          navigator.share({ title: s.prompt, url }).catch(() => {});
+        }).catch(() => openShare('search', s.id));
+      } else {
+        openShare('search', s.id);
+      }
+    }
+    const relax = e.target.closest('[data-relax]');
+    if (relax) {
+      const reason = relax.dataset.relax;
+      if (reason === 'played') refine(s, 'Inclus aussi les jeux auxquels j’ai déjà joué');
+      if (reason === 'platform') refine(s, 'Toutes les plateformes');
+    }
     if (e.target.closest('[data-more]')) startSearch({ mode: 'more', parent: s.id, prompt: '', thread: s.thread.map((t) => t.prompt) });
   });
   // Le bilan suit les avis donnés depuis cette page.
@@ -238,6 +254,28 @@ function paint(el, s, { fresh = false } = {}) {
 
 function refine(s, prompt) {
   startSearch({ mode: 'refine', parent: s.id, prompt, thread: s.thread.map((t) => t.prompt) });
+}
+
+function rejectedPanel(s) {
+  if (cfg('behavior.showRejected') === false) return '';
+  const r = s.rejected;
+  if (!r || (!r.items?.length && !r.protectedCount)) return '';
+  const hasPlayed = r.items?.some((x) => x.reason === 'played');
+  const hasPlatform = r.items?.some((x) => x.reason === 'platform');
+  const itemsHtml = (r.items || [])
+    .map((x) => `<li><b>${esc(x.title)}</b> <span class="muted">— ${esc(x.label || x.reason)}</span></li>`)
+    .join('');
+  return `<details class="rejected-panel" style="margin-top:1.5rem;opacity:.85">
+    <summary class="small muted" style="cursor:pointer">Ce que j'ai écarté (${(r.items || []).length}${r.protectedCount ? ` + ${r.protectedCount} masqués` : ''})</summary>
+    <div style="margin-top:.75rem;padding:.75rem 1rem;border-radius:10px;background:rgba(255,255,255,.04)">
+      ${r.protectedCount ? `<p class="small muted">${r.protectedCount} jeu${r.protectedCount > 1 ? 'x ont' : ' a'} été masqué${r.protectedCount > 1 ? 's' : ''} par tes limites d'âge ou ton contrôle parental.</p>` : ''}
+      ${itemsHtml ? `<ul class="small" style="margin:.5rem 0;padding-left:1.2rem">${itemsHtml}</ul>` : ''}
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+        ${hasPlayed ? '<button type="button" class="btn btn-ghost btn-sm" data-relax="played">Montrer aussi les jeux déjà joués</button>' : ''}
+        ${hasPlatform ? '<button type="button" class="btn btn-ghost btn-sm" data-relax="platform">Montrer aussi les autres machines</button>' : ''}
+      </div>
+    </div>
+  </details>`;
 }
 
 function footer(s) {

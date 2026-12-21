@@ -260,3 +260,30 @@ CREATE TABLE IF NOT EXISTS mail_outbox (
   UNIQUE (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS mail_outbox_pending ON mail_outbox (user_id) WHERE sent_at IS NULL;
+
+-- Prix cible par jeu (liste d'envies) : alerte unique au franchissement, réarmée si le prix remonte.
+CREATE TABLE IF NOT EXISTS price_targets (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id     INTEGER NOT NULL,
+  target      REAL NOT NULL,
+  currency    TEXT NOT NULL DEFAULT 'EUR',
+  only_low    INTEGER NOT NULL DEFAULT 0,
+  armed       INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, game_id)
+);
+
+-- Correspondance Steam appid → RAWG game_id (evite de réinterroger RAWG à chaque synchro).
+CREATE TABLE IF NOT EXISTS steam_map (
+  appid       INTEGER PRIMARY KEY,
+  rawg_id     INTEGER,
+  checked_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Compteurs anonymes agrégés (sans identifiant de compte) pour suivre l'usage des premiers pas.
+CREATE TABLE IF NOT EXISTS onboarding_stats (
+  day         TEXT NOT NULL,
+  event       TEXT NOT NULL,
+  count       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, event)
+);

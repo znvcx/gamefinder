@@ -48,8 +48,10 @@ export function writeMarkSync(user, id, b) {
   }
   if (!next.played && next.rating == null && !next.wishlist && !next.hidden) {
     q.run('DELETE FROM marks WHERE user_id = ? AND game_id = ?', user.id, id);
+    q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
     return null;
   }
+  if (!next.wishlist) q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
   q.run(
     `INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (user_id, game_id) DO UPDATE SET played = excluded.played, rating = excluded.rating, wishlist = excluded.wishlist,

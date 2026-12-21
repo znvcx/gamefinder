@@ -10,8 +10,10 @@ import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validLanguage } from './auth.js';
 import { readFile, runImport } from '../services/import.js';
 import { sanitizeLimits } from '../services/limits.js';
-import { sanitizePlatforms } from '../services/marks.js';
+import { sanitizePlatforms, ensureGame, storedGame } from '../services/marks.js';
 import { sanitizePrefs } from '../reco/taste.js';
+import { userCurrency, isCurrency } from '../services/currency.js';
+import { importSteamLibrary } from '../services/steamimport.js';
 
 export const router = Router();
 
@@ -25,7 +27,9 @@ router.patch('/', (req, res) => {
   const note = b.tasteNote === undefined ? u.taste_note : cleanText(b.tasteNote, 800);
   const calibrated = b.calibrated === undefined ? u.calibrated : b.calibrated ? 1 : 0;
   const platforms = b.platforms === undefined ? u.platforms : JSON.stringify(sanitizePlatforms(b.platforms));
-  const prefs = b.prefs === undefined ? u.prefs : JSON.stringify(sanitizePrefs(b.prefs));
+  const prevPrefs = jsonParse(u.prefs, {});
+  const mergedPrefs = b.prefs === undefined ? prevPrefs : { ...prevPrefs, ...b.prefs };
+  const prefs = b.prefs === undefined ? u.prefs : JSON.stringify(sanitizePrefs(mergedPrefs));
   const social = b.social === undefined ? u.social : b.social ? 1 : 0;
   const limits = b.limits === undefined ? u.limits : JSON.stringify(sanitizeLimits(b.limits));
   q.run(
@@ -172,8 +176,94 @@ router.get('/export', (req, res) => {
   }));
   const progress = titled(q.all('SELECT p.game_id AS gameId, p.state, p.hours, p.updated_at AS updatedAt, g.data FROM progress p LEFT JOIN games g ON g.id = p.game_id WHERE p.user_id = ?', req.user.id));
   const recommendations = titled(q.all('SELECT r.game_id AS gameId, r.note, r.created_at AS createdAt, g.data FROM recos r LEFT JOIN games g ON g.id = r.game_id WHERE r.from_id = ?', req.user.id));
+  const priceTargets = titled(q.all('SELECT t.game_id AS gameId, t.target, t.currency, t.only_low AS onlyLow, t.armed, t.created_at AS createdAt, g.data FROM price_targets t LEFT JOIN games g ON g.id = t.game_id WHERE t.user_id = ?', req.user.id)).map((t) => ({ ...t, onlyLow: !!t.onlyLow, armed: !!t.armed }));
   res.set('Content-Disposition', 'attachment; filename="gamefinder-export.json"');
-  res.json({ exportedAt: new Date().toISOString(), ratingScale: 10, account: mePayload(req.user.id).user, marks, lists, searches, progress, recommendations });
+  res.json({ exportedAt: new Date().toISOString(), ratingScale: 10, account: mePayload(req.user.id).user, marks, lists, searches, progress, recommendations, priceTargets });
+});
+
+// ---------------------------------------------------------------- prix cibles
+
+router.get('/targets', (req, res) => {
+  const rows = q.all('SELECT game_id AS gameId, target, currency, only_low AS onlyLow, armed, created_at AS createdAt FROM price_targets WHERE user_id = ?', req.user.id);
+  res.json({ targets: rows.map((t) => ({ ...t, onlyLow: !!t.onlyLow, armed: !!t.armed })) });
+});
+
+router.put('/targets/:gameId', async (req, res) => {
+  const gameId = Number(req.params.gameId);
+  if (!Number.isInteger(gameId) || gameId <= 0 || gameId > 1e9) throw new HttpError(400, 'Identifiant de jeu invalide.');
+  const mark = q.one('SELECT wishlist FROM marks WHERE user_id = ? AND game_id = ?', req.user.id, gameId);
+  if (!mark?.wishlist) throw new HttpError(400, "Ajoute d'abord ce jeu à ta liste d'envies pour suivre un prix cible.");
+  await ensureGame(gameId);
+  const g = storedGame(gameId);
+  if (g && Array.isArray(g.platforms) && g.platforms.length && !g.platforms.includes(4)) {
+    throw new HttpError(400, "Ce jeu n'a pas de suivi de prix PC.");
+  }
+  const target = Number(req.body.target);
+  if (!Number.isFinite(target) || target <= 0 || target > 1000) throw new HttpError(400, 'Indique un prix cible compris entre 0,01 et 1000.');
+  const currency = isCurrency(req.body.currency) ? req.body.currency.toUpperCase() : userCurrency(req.user);
+  const onlyLow = req.body.onlyLow ? 1 : 0;
+  q.run(
+    `INSERT INTO price_targets (user_id, game_id, target, currency, only_low, armed, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT (user_id, game_id) DO UPDATE SET target = excluded.target, currency = excluded.currency, only_low = excluded.only_low, armed = 1`,
+    req.user.id,
+    gameId,
+    Math.round(target * 100) / 100,
+    currency,
+    onlyLow,
+    now()
+  );
+  res.json({ target: { gameId, target: Math.round(target * 100) / 100, currency, onlyLow: !!onlyLow, armed: true } });
+});
+
+router.delete('/targets/:gameId', (req, res) => {
+  const gameId = Number(req.params.gameId);
+  if (!Number.isInteger(gameId) || gameId <= 0 || gameId > 1e9) throw new HttpError(400, 'Identifiant de jeu invalide.');
+  q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', req.user.id, gameId);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- import Steam
+
+router.post('/steam/import', async (req, res) => {
+  rateLimit(`steam-import:${req.user.id}`, 4, 3600_000, 'Doucement : réessaie une synchronisation Steam un peu plus tard.');
+  const input = String(req.body.steamId || req.body.profile || '').trim();
+  if (!input) throw new HttpError(400, 'Indique ton pseudo, ton SteamID64 ou le lien de ton profil Steam.');
+  res.status(200);
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
+  res.flushHeaders();
+  const send = (obj) => !res.writableEnded && res.write(JSON.stringify(obj) + '\n');
+  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
+  try {
+    const result = await importSteamLibrary(req.user, input, (p) => send({ type: 'progress', ...p }));
+    send({ type: 'done', ...result, me: mePayload(req.user.id) });
+  } catch (err) {
+    send({ type: 'error', message: err.status ? err.message : "La synchronisation Steam s'est arrêtée en cours de route." });
+  } finally {
+    clearInterval(keepAlive);
+    res.end();
+  }
+});
+
+router.delete('/steam', (req, res) => {
+  const prev = jsonParse(req.user.prefs, {});
+  delete prev.steamId;
+  delete prev.steamName;
+  q.run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(prev), req.user.id);
+  res.json(mePayload(req.user.id));
+});
+
+// Compteurs anonymes agrégés (sans identifiant de compte) pour suivre l'usage des premiers pas.
+router.post('/onboarding-event', (req, res) => {
+  const event = ['start', 'skip', 'done'].includes(req.body.event) ? req.body.event : null;
+  if (!event) throw new HttpError(400, 'Événement invalide.');
+  const day = new Date().toISOString().slice(0, 10);
+  q.run(
+    'INSERT INTO onboarding_stats (day, event, count) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET count = count + 1',
+    day,
+    event
+  );
+  res.json({ ok: true });
 });
 
 /**

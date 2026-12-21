@@ -1,5 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { state } from '../state.js';
+import { cfg } from '../config.js';
 import { esc, $, $$, icon, nf, toast, toastError, timeAgo, shortDate, copyText } from '../ui.js';
 import { mountEngines } from '../engines.js';
 import { platformPicker, bindTastes } from '../tastes.js';
@@ -38,6 +39,13 @@ export async function render(el) {
       <form data-form="profile" class="stack">
         <label class="field"><span>Prénom ou pseudo</span><input name="name" value="${esc(u.name)}" maxlength="40" required></label>
         <label class="field"><span>Langue des réponses</span><select name="language">${languageOptions(u.language)}</select><small>Pour les arguments de l'IA et les traductions. Les présentations de RAWG sont en anglais.</small></label>
+        <label class="field"><span>Devise d'affichage des prix</span>
+          <select name="currency">
+            <option value="EUR" ${(u.prefs?.currency || cfg('prices.currency') || 'EUR') === 'EUR' ? 'selected' : ''}>Euro (€)</option>
+            <option value="CHF" ${(u.prefs?.currency || cfg('prices.currency')) === 'CHF' ? 'selected' : ''}>Franc suisse (CHF)</option>
+            <option value="USD" ${(u.prefs?.currency || cfg('prices.currency')) === 'USD' ? 'selected' : ''}>Dollar américain ($)</option>
+          </select>
+        </label>
         <button class="btn btn-lamp" type="submit">Enregistrer</button>
       </form>
       ${u.maxAge !== null ? `<p class="notice">${icon('lock')} Contrôle parental : ce compte ne voit que des jeux conseillés jusqu'à ${u.maxAge} ans. Seul un administrateur peut le changer.</p>` : ''}
@@ -46,7 +54,21 @@ export async function render(el) {
       <h2>Avec les autres</h2>
       <label class="check"><input type="checkbox" data-social ${u.social ? 'checked' : ''}><span>Me rendre visible pour choisir à plusieurs</span></label>
       <p class="muted small">Les personnes qui ont aussi activé cette option voient ton prénom. Elles peuvent choisir un jeu avec toi (tes goûts et les jeux que tu connais sont alors pris en compte et transmis au moteur IA utilisé), te conseiller des jeux et voir ce que tu as pensé de ceux qu'elles t'ont conseillés.</p>
+      <label class="check" style="margin-top:.75rem"><input type="checkbox" data-share-name ${u.prefs?.shareShowName ? 'checked' : ''}><span>Afficher mon prénom sur mes liens partagés</span></label>
+      <p class="muted small">Si décoché, les liens publics indiquent simplement « partagé par un joueur ».</p>
     </section>
+    ${cfg('features.enableSteamImport') !== false ? `<section class="panel" id="steam-import">
+      <h2>Bibliothèque Steam</h2>
+      <p class="muted small">Importe tes jeux Steam publics et tes heures jouées (lecture seule, aucun mot de passe demandé). Tes notes existantes ne sont jamais écrasées.</p>
+      <form data-form="steam" class="stack" style="margin-top:.75rem">
+        <label class="field"><span>Pseudo Steam, SteamID64 ou URL du profil</span><input name="profile" value="${esc(u.prefs?.steamName || u.prefs?.steamId || '')}" placeholder="ex. https://steamcommunity.com/id/monpseudo"></label>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button class="btn btn-lamp" type="submit">Synchroniser</button>
+          ${u.prefs?.steamId ? '<button class="btn btn-ghost" type="button" data-steam-disconnect>Déconnecter Steam</button>' : ''}
+        </div>
+        <p class="small muted" data-steam-status aria-live="polite"></p>
+      </form>
+    </section>` : ''}
     <section class="panel" id="notifications" data-mail hidden>
       <h2>Notifications par e-mail</h2>
       <form data-form="mail" class="stack">
@@ -207,9 +229,57 @@ export async function render(el) {
     const btn = f.querySelector('[type=submit]');
     btn.disabled = true;
     try {
-      state.me = await api.patch('/me', { name: f.name.value, language: f.language.value });
+      state.me = await api.patch('/me', { name: f.name.value, language: f.language.value, prefs: { currency: f.currency.value } });
       toast('Profil enregistré.');
     } catch (err) {
+      toastError(err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('[data-share-name]', el)?.addEventListener('change', async (e) => {
+    try {
+      state.me = await api.patch('/me', { prefs: { shareShowName: e.target.checked } });
+      toast('Enregistré.');
+    } catch (err) {
+      e.target.checked = !e.target.checked;
+      toastError(err);
+    }
+  });
+  $('[data-steam-disconnect]', el)?.addEventListener('click', async () => {
+    try {
+      state.me = await api.del('/me/steam');
+      toast('Compte Steam déconnecté.');
+      render(el);
+    } catch (err) {
+      toastError(err);
+    }
+  });
+  $('[data-form=steam]', el)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    const status = $('[data-steam-status]', f);
+    btn.disabled = true;
+    status.textContent = 'Connexion à Steam…';
+    try {
+      await api.stream(
+        '/me/steam/import',
+        { profile: f.profile.value.trim() },
+        (ev) => {
+          if (ev.type === 'progress') status.textContent = `Analyse : ${ev.done}/${ev.total} (${ev.current || ''})`;
+          else if (ev.type === 'done') {
+            state.me = ev.me;
+            status.textContent = `Terminé : ${ev.imported} importé(s), ${ev.skipped} ignoré(s)${ev.notFound?.length ? `, ${ev.notFound.length} introuvable(s)` : ''}.`;
+            toast('Bibliothèque Steam synchronisée.');
+          } else if (ev.type === 'error') {
+            status.textContent = ev.message;
+            toastError(ev.message);
+          }
+        }
+      );
+    } catch (err) {
+      status.textContent = err.message;
       toastError(err);
     } finally {
       btn.disabled = false;

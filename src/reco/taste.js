@@ -8,7 +8,19 @@ import { band, ratingWeight, LIKED, DISLIKED } from '../../public/js/score.js';
 export function sanitizePrefs(raw) {
   const list = (v, dict, max) => [...new Set((Array.isArray(v) ? v : []).map(String).map(canonTag))].filter((k) => Object.hasOwn(dict, k)).slice(0, max);
   const avoid = [...new Set((Array.isArray(raw?.avoid) ? raw.avoid : []).map(String))].filter((k) => Object.hasOwn(GENRES, k) || Object.hasOwn(THEMES, k)).slice(0, 12);
-  return { genres: list(raw?.genres, GENRES, 12).filter((k) => !avoid.includes(k)), themes: list(raw?.themes, THEMES, 20).filter((k) => !avoid.includes(k)), avoid };
+  const out = { genres: list(raw?.genres, GENRES, 12).filter((k) => !avoid.includes(k)), themes: list(raw?.themes, THEMES, 20).filter((k) => !avoid.includes(k)), avoid };
+  if (typeof raw?.currency === 'string' && ['EUR', 'CHF', 'USD'].includes(raw.currency.toUpperCase())) out.currency = raw.currency.toUpperCase();
+  if (raw?.practical && typeof raw.practical === 'object') {
+    const p = {};
+    if (Array.isArray(raw.practical.languages)) p.languages = [...new Set(raw.practical.languages.map((s) => String(s).toLowerCase().slice(0, 5)))].slice(0, 5);
+    if (raw.practical.controller !== undefined) p.controller = !!raw.practical.controller;
+    if (raw.practical.deck !== undefined) p.deck = !!raw.practical.deck;
+    if (Object.keys(p).length) out.practical = p;
+  }
+  if (typeof raw?.steamId === 'string' && /^\d{17}$/.test(raw.steamId)) out.steamId = raw.steamId;
+  if (typeof raw?.steamName === 'string' && raw.steamName.trim()) out.steamName = cleanText(raw.steamName, 60);
+  if (typeof raw?.shareShowName === 'boolean') out.shareShowName = raw.shareShowName;
+  return out;
 }
 
 export function loadMarks(userId) {

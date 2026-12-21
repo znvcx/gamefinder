@@ -8,6 +8,9 @@ import { rateLimit } from '../lib/auth.js';
 import { parseRef } from '../rawg/normalize.js';
 import { storedGame } from '../services/marks.js';
 import { intentChips, sanitizeIntent } from '../reco/intent.js';
+import { ageAllowed } from '../services/ages.js';
+import { getSetting } from '../services/settings.js';
+import { config } from '../config.js';
 
 export const router = Router();
 export const publicRouter = Router();
@@ -76,10 +79,13 @@ function lastPitch(userId, ref) {
   return {};
 }
 
-export function sharedPayload(token) {
-  const sh = q.one('SELECT s.*, u.name AS owner, u.disabled FROM shares s JOIN users u ON u.id = s.user_id WHERE s.token = ?', String(token));
+export function sharedPayload(token, { visitorMaxAge = null } = {}) {
+  const sh = q.one('SELECT s.*, u.name AS owner, u.prefs AS owner_prefs, u.disabled FROM shares s JOIN users u ON u.id = s.user_id WHERE s.token = ?', String(token));
   if (!sh || sh.disabled) return null;
-  const base = { kind: sh.kind, owner: sh.owner, createdAt: sh.created_at };
+  const ownerPrefs = jsonParse(sh.owner_prefs, {});
+  const showName = typeof ownerPrefs.shareShowName === 'boolean' ? ownerPrefs.shareShowName : getSetting('features.shareShowNameByDefault') === true;
+  const base = { kind: sh.kind, owner: showName ? sh.owner : 'un joueur', createdAt: sh.created_at };
+  const allow = (it) => !it.adult && ageAllowed(it, visitorMaxAge);
   if (sh.kind === 'search') {
     const row = q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', sh.target, sh.user_id);
     if (!row) return null;
@@ -91,7 +97,7 @@ export function sharedPayload(token) {
       summary: intent.summary,
       chips: intentChips(intent),
       intro: results.intro || '',
-      items: (results.items || []).map((i) => publicItem(i, { pitch: i.pitch || '', hook: i.hook || '', score: i.score || null })),
+      items: (results.items || []).filter(allow).map((i) => publicItem(i, { pitch: i.pitch || '', hook: i.hook || '', score: i.score || null })),
     };
   }
   if (sh.kind === 'list') {
@@ -101,16 +107,50 @@ export function sharedPayload(token) {
       'SELECT i.game_id, i.note, g.data FROM list_items i JOIN games g ON g.id = i.game_id WHERE i.list_id = ? ORDER BY COALESCE(i.position, 100000), i.added_at DESC LIMIT 1000',
       l.id
     );
-    return { ...base, title: l.name, items: rows.map((r) => publicItem({ ...jsonParse(r.data, {}), id: r.game_id }, r.note ? { pitch: r.note } : {})) };
+    return { ...base, title: l.name, items: rows.map((r) => ({ ...jsonParse(r.data, {}), id: r.game_id, note: r.note })).filter(allow).map((r) => publicItem(r, r.note ? { pitch: r.note } : {})) };
   }
   const t = storedGame(parseRef(sh.target));
-  if (!t) return null;
+  if (!t || !allow(t)) return null;
   return { ...base, title: t.title, items: [publicItem(t, lastPitch(sh.user_id, sh.target))] };
+}
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const previewImg = (path) => (path && /^(?:games|screenshots)\/[\w./-]+$/.test(path) ? `${config.images}/resize/640/-/${path}` : '');
+
+/** Aperçu Open Graph / Twitter côté serveur (les robots ne lisent pas les ancres #/...). */
+export function sharePreviewHandler(req, res) {
+  const token = String(req.params.token || '');
+  const data = sharedPayload(token, { visitorMaxAge: req.user?.max_age ?? null });
+  res.set('Cache-Control', 'no-store');
+  if (!data) {
+    res.status(404).type('html').send('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lien introuvable</title><body><p>Ce lien de partage n’existe pas ou n’est plus actif.</p></body></html>');
+    return;
+  }
+  const appName = getSetting('instanceName') || 'GameFinder';
+  const basePath = config.basePath === '/' ? '' : config.basePath;
+  const targetUrl = `${basePath}/#/partage/${encodeURIComponent(token)}`;
+  const title = `${data.title} — ${appName}`;
+  const count = data.items.length;
+  const desc = data.intro || data.summary || (count === 1 ? `${data.items[0].title}, partagé par ${data.owner}.` : `${count} jeux partagés par ${data.owner}.`);
+  const image = previewImg(data.items[0]?.image);
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${escHtml(appName)}">
+<meta property="og:title" content="${escHtml(title)}">
+<meta property="og:description" content="${escHtml(truncate(desc, 200))}">
+${image ? `<meta property="og:image" content="${escHtml(image)}">` : ''}
+<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:title" content="${escHtml(title)}">
+<meta name="twitter:description" content="${escHtml(truncate(desc, 200))}">
+${image ? `<meta name="twitter:image" content="${escHtml(image)}">` : ''}
+<meta http-equiv="refresh" content="0;url=${escHtml(targetUrl)}">
+</head><body><p><a href="${escHtml(targetUrl)}">${escHtml(title)}</a></p></body></html>`;
+  res.type('html').send(html);
 }
 
 publicRouter.get('/:token', (req, res) => {
   rateLimit(`shared:${req.ip}`, 120, 60_000, 'Trop de pages ouvertes en une minute.');
-  const data = sharedPayload(req.params.token);
+  const data = sharedPayload(req.params.token, { visitorMaxAge: req.user?.max_age ?? null });
   if (!data) throw new HttpError(404, "Ce lien de partage n'existe pas ou n'est plus actif.");
   res.json(data);
 });

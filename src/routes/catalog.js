@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { q, tx } from '../db/index.js';
 import { HttpError, jsonParse, cleanText, pool, promptText } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
-import { getGame, gameExtras, similarTo, trending, upcoming, popular, acclaimed, discover, quickSearch, studio } from '../rawg/api.js';
+import { getGame, gameExtras, storeLinks, similarTo, trending, upcoming, popular, acclaimed, discover, quickSearch, studio } from '../rawg/api.js';
 import { ref, parseRef } from '../rawg/normalize.js';
 import { mePayload } from './auth.js';
 import { buildProfile, tasteScore, quality, favourites, profileSummary, sanitizePrefs, editionKey, knows } from '../reco/taste.js';
@@ -15,6 +15,9 @@ import { userLimits, limitHits, forSuggestions } from '../services/limits.js';
 import { progressOf, progressList, stalled } from '../services/progress.js';
 import { neighbours } from '../services/suggest.js';
 import { pricesFor, topDeals, pricesEnabled } from '../services/prices.js';
+import { userCurrency } from '../services/currency.js';
+import { steamInfoForGame } from '../services/steaminfo.js';
+import { getSetting } from '../services/settings.js';
 import { enginesFor, callChain } from '../services/engines.js';
 import { cached } from '../lib/cached.js';
 import { isRating, LOVED, LIKED, DISLIKED } from '../../public/js/score.js';
@@ -153,9 +156,43 @@ router.get('/home/stream', async (req, res) => {
 router.get('/deals', async (req, res) => {
   if (!pricesEnabled()) return res.json({ items: [] });
   const profile = buildProfile(req.user);
-  const list = forSuggestions(await topDeals(40), req.user).filter((c) => !profile.disliked.has(ref(c)) && !profile.played.has(ref(c)));
+  const list = forSuggestions(await topDeals(40, { currency: userCurrency(req.user) }), req.user).filter((c) => !profile.disliked.has(ref(c)) && !profile.played.has(ref(c)));
   const items = list.map((c) => ({ c, s: tasteScore(c, profile) * 3 + quality(c) + c.price.savings / 60 })).sort((a, b) => b.s - a.s).map((x) => x.c);
   res.json({ items: withMarks(oneEdition(items), marksMap(req.user.id)) });
+});
+
+/** Calendrier des prochaines sorties, filtré selon les machines et limites d'âge, classé selon les goûts. */
+router.get('/upcoming', async (req, res) => {
+  if (getSetting('features.enableUpcoming') === false) return res.json({ items: [], tba: [], anticipated: [], more: false });
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const windowDays = Math.min(365, Math.max(30, Number(getSetting('behavior.upcomingWindowDays')) || 180));
+  const defaultTo = new Date(Date.now() + windowDays * 86_400_000).toISOString().slice(0, 10);
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const from = dateRe.test(String(req.query.from || '')) ? String(req.query.from) : todayStr;
+  const to = dateRe.test(String(req.query.to || '')) ? String(req.query.to) : defaultTo;
+  const page = Math.min(6, Math.max(1, Number(req.query.page) || 1));
+  const showAll = req.query.all === '1' || req.query.all === 'true';
+  const genre = cleanText(req.query.genre || '', 40).toLowerCase();
+  const platformId = Number(req.query.platform) || 0;
+
+  const query = { dates: `${from},${to}`, ordering: '-added', page };
+  if (genre) query.genres = genre;
+  if (platformId > 0) query.platforms = platformId;
+  const raw = await discover(query, 1, 86_400).catch(() => []);
+  const profile = buildProfile(req.user);
+  const marks = marksMap(req.user.id);
+  const machines = platformId > 0 ? expandPlatforms([platformId]) : expandPlatforms(userPlatforms(req.user));
+  const runs = (c) => showAll || !machines.length || !c.platforms.length || c.platforms.some((p) => machines.includes(p));
+  const filtered = forSuggestions(raw, req.user).filter((c) => c.image && runs(c) && !profile.disliked.has(ref(c)));
+  const unique = withMarks(oneEdition(filtered), marks);
+  const scored = unique
+    .map((c) => ({ c, s: showAll ? Math.log10(Math.max(1, c.added)) : tasteScore(c, profile) * 3 + quality(c) + Math.log10(Math.max(1, c.added)) * 0.5 }))
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.c);
+  const anticipated = [...unique].sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 10);
+  const dated = scored.filter((c) => !c.tba && c.date && c.date >= from).sort((a, b) => a.date.localeCompare(b.date));
+  const tba = scored.filter((c) => c.tba || !c.date);
+  res.json({ from, to, page, items: dated, tba, anticipated, more: raw.length >= 30 });
 });
 
 // ---------------------------------------------------------------- fiches
@@ -208,8 +245,12 @@ router.get('/game/:id', async (req, res) => {
 
 router.get('/game/:id/extras', async (req, res) => {
   const d = await allowedGame(req.user, parseId(req.params.id));
-  const extras = await gameExtras(d);
-  res.json({ screenshots: extras.screenshots, trailer: extras.trailer, series: seriesOf(extras, req.user, marksMap(req.user.id)) });
+  const [extras, stores, steam] = await Promise.all([
+    gameExtras(d),
+    storeLinks(d.id).catch(() => []),
+    d.platforms.includes(4) ? steamInfoForGame(d.id).catch(() => null) : Promise.resolve(null),
+  ]);
+  res.json({ screenshots: extras.screenshots, trailer: extras.trailer, series: seriesOf(extras, req.user, marksMap(req.user.id)), stores, steam });
 });
 
 router.get('/game/:id/similar', async (req, res) => {
@@ -258,7 +299,7 @@ router.get('/prices', async (req, res) => {
   const ids = [...new Set(String(req.query.refs || '').split(',').map(parseRef).filter(Boolean))].slice(0, 40);
   const rows = ids.length ? q.all(`SELECT id, data FROM games WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
   const games = rows.map((r) => ({ ...jsonParse(r.data, {}), id: r.id })).filter((g) => g.title && (g.platforms || []).includes(4));
-  const prices = await pricesFor(games);
+  const prices = await pricesFor(games, { currency: userCurrency(req.user) });
   res.json({ prices: Object.fromEntries([...prices].map(([id, p]) => [`g${id}`, p])) });
 });
 

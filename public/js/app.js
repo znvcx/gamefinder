@@ -22,6 +22,7 @@ import * as about from './views/about.js';
 import * as changelog from './views/changelog.js';
 import * as play from './views/play.js';
 import * as deals from './views/deals.js';
+import * as upcoming from './views/upcoming.js';
 import * as match from './views/match.js';
 import * as alertsView from './views/alerts.js';
 import { footer } from './footer.js';
@@ -38,6 +39,7 @@ const routes = [
   [/^#\/calibrer$/, calibrate, 'calibrer'],
   [/^#\/jouer$/, play, 'jouer'],
   [/^#\/bons-plans$/, deals, 'promos'],
+  [/^#\/sorties$/, upcoming, 'sorties'],
   [new RegExp(`^#/match/${UUID}$`, 'i'), match, 'jouer'],
   [/^#\/alertes$/, alertsView, ''],
   [/^#\/bienvenue$/, welcome, ''],
@@ -72,6 +74,7 @@ function shell() {
         <a href="#/" data-nav="home">Chercher</a>
         <a href="#/jouer" data-nav="jouer">On joue ?</a>
         <a href="#/bons-plans" data-nav="promos">Bonnes affaires</a>
+        ${cfg('features.enableUpcoming') !== false ? '<a href="#/sorties" data-nav="sorties">Sorties</a>' : ''}
         <a href="#/liste" data-nav="liste">Ma liste</a>
         <a href="#/recherches" data-nav="recherches">Mes recherches</a>
       </nav>

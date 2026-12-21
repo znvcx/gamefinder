@@ -4,11 +4,12 @@ import { q, uuid } from '../db/index.js';
 import { jsonParse, pool, clamp, HttpError } from '../lib/util.js';
 import { intentSystem, intentPrompt, sanitizeIntent, heuristicIntent, refineHeuristicIntent, intentChips } from './intent.js';
 import { gather } from './retrieve.js';
-import { preScore, rejectReason, expandPlatforms, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch } from './rank.js';
+import { preScore, rejectReason, expandPlatforms, candidateLine, rankSystem, rankPrompt, sanitizePicks, basicPitch, basicMatch, PROTECTED_REASONS, REJECT_LABELS } from './rank.js';
 import { profileText, playedText, suggestionFeedback, editionKey } from './taste.js';
 import { resolveCompanions, groupContext } from '../services/social.js';
 import { limitsPrompt } from '../services/limits.js';
 import { pricesFor } from '../services/prices.js';
+import { steamInfoForGame } from '../services/steaminfo.js';
 import { getSetting } from '../services/settings.js';
 import { enginesFor, callChain } from '../services/engines.js';
 import { marksMap, markOf, userPlatforms } from '../services/marks.js';
@@ -103,6 +104,20 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
   // de lire les fiches, demandées seulement pour les finalistes (le quota de RAWG est compté).
   onEvent({ type: 'step', step: 'verify' });
   const rejected = {};
+  let protectedCount = 0;
+  const rejectedCandidates = [];
+  const rejectedMax = clamp(Number(getSetting('behavior.rejectedMax')) || 30, 5, 60);
+  const recordRejected = (c, why) => {
+    if (PROTECTED_REASONS.has(why)) {
+      protectedCount++;
+      rejected[why] = (rejected[why] || 0) + 1;
+      return;
+    }
+    rejected[why] = (rejected[why] || 0) + 1;
+    if (why !== 'empty' && c?.title) {
+      rejectedCandidates.push({ title: c.title, reason: why, label: REJECT_LABELS[why] || why, ai: c.sources?.ai !== undefined });
+    }
+  };
   const editions = new Set(anchors.map((a) => editionKey(a.title)));
   const ranked = [...reserve.values()]
     .map((c) => ({ c, s: preScore(c, intent, profile) }))
@@ -110,7 +125,7 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
     .filter(({ c }) => {
       const key = editionKey(c.title);
       const why = rejectReason(c, intent, profile, { exclude, maxAge, limits, platforms }) || (editions.has(key) ? 'edition' : null);
-      if (why) rejected[why] = (rejected[why] || 0) + 1;
+      if (why) recordRejected(c, why);
       else editions.add(key);
       return !why;
     });
@@ -122,25 +137,50 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
     finalists = wide
       .filter(({ c }) => {
         c.price = prices.get(c.id) || null;
-        return c.price ? c.price.price <= intent.priceMax : c.tags.includes('free-to-play');
+        const ok = c.price ? c.price.price <= intent.priceMax : c.tags.includes('free-to-play');
+        if (!ok) recordRejected(c, 'price');
+        return ok;
       })
       .slice(0, size);
-    rejected.price = wide.length - finalists.length;
     if (!prices.size) onEvent({ type: 'warning', message: "Je n'ai pas pu lire les prix : seuls les jeux annoncés gratuits sont gardés." });
   }
   checkAborted(signal);
+  const needsPractical = !!(intent.languages?.length || intent.controller || intent.deck);
+  const practicalLimit = clamp(Number(getSetting('performance.practicalCheckSize')) || 12, 4, 24);
+  const strictPractical = getSetting('behavior.strictPracticalFilters') !== false;
   let done = 0;
-  const shortlist = (
-    await pool(finalists, 6, async ({ c }) => {
+  let shortlist = (
+    await pool(finalists, 6, async ({ c }, i) => {
       const d = await getGame(c.id).catch(() => null);
+      const base = d ? { ...c, ...d, ref: c.ref } : { ...c, overview: '', developers: [] };
+      if (needsPractical && i < practicalLimit && (base.platforms || []).includes(4)) {
+        base.steam = await steamInfoForGame(base.id).catch(() => null);
+      }
       onEvent({ type: 'progress', step: 'verify', done: ++done, total: finalists.length });
-      // Fiche illisible : la carte suffit à présenter le jeu.
-      return d ? { ...c, ...d, ref: c.ref } : { ...c, overview: '', developers: [] };
+      return base;
     })
   )
     .filter((d) => !(d instanceof Error))
+    .filter((d) => {
+      if (!needsPractical) return true;
+      const why = rejectReason(d, intent, profile, { exclude, maxAge, limits, platforms, strictPractical });
+      if (why) {
+        recordRejected(d, why);
+        return false;
+      }
+      return true;
+    })
     .map((d) => ({ d, s: preScore(d, intent, profile) }))
     .sort((a, b) => b.s - a.s);
+  const rejectedList = {
+    protectedCount,
+    counts: Object.fromEntries(Object.entries(rejected).filter(([k]) => !PROTECTED_REASONS.has(k))),
+    items: rejectedCandidates
+      .sort((a, b) => Number(b.ai) - Number(a.ai))
+      .slice(0, rejectedMax)
+      .map(({ title, reason, label }) => ({ title, reason, label })),
+  };
+  if (getSetting('behavior.showRejected') !== false) onEvent({ type: 'rejected', rejected: rejectedList });
   checkAborted(signal);
 
   // Les images des meilleurs candidats se chargent pendant que l'IA choisit : elles seront prêtes à l'arrivée du résultat.
@@ -187,7 +227,7 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
     parent?.id ?? null,
     mode === 'more' ? parent.prompt : prompt,
     JSON.stringify(intent),
-    JSON.stringify({ items, intro, followups, notes, group: group.map((u) => ({ id: u.uuid, name: u.name })), stats: { pool: reserve.size, rejected, ai } }),
+    JSON.stringify({ items, intro, followups, notes, rejected: rejectedList, group: group.map((u) => ({ id: u.uuid, name: u.name })), stats: { pool: reserve.size, rejected, ai } }),
     engineUsed ? engineLabel(engineUsed) : null,
     engineUsed && engines.instance ? 1 : 0
   );
@@ -245,6 +285,7 @@ export function publicSearch(row, userId) {
     followups: results.followups || [],
     notes: results.notes || [],
     stats: results.stats || null,
+    rejected: getSetting('behavior.showRejected') !== false ? results.rejected || null : null,
     group: results.group || [],
     engine: row.engine,
     items: (results.items || []).map((it) => ({ ...it, mark: markOf(marks.get(it.ref)) })),

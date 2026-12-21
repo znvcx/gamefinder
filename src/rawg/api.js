@@ -22,6 +22,29 @@ export async function getGame(id) {
   return full;
 }
 
+/** Liens de boutiques officielles (PC et consoles) connus de RAWG. */
+const KNOWN_STORES = {
+  1: { name: 'Steam', kind: 'pc' },
+  2: { name: 'Xbox Store', kind: 'console' },
+  3: { name: 'PlayStation Store', kind: 'console' },
+  5: { name: 'GOG', kind: 'pc' },
+  6: { name: 'Nintendo eShop', kind: 'console' },
+  11: { name: 'Epic Games', kind: 'pc' },
+};
+
+export async function storeLinks(id) {
+  const { results = [] } = await rawg(`/games/${id}/stores`, {}, 30 * DAY);
+  const seen = new Set();
+  return results.flatMap((s) => {
+    const url = String(s.url || '').trim();
+    if (!/^https?:\/\//.test(url)) return [];
+    const info = KNOWN_STORES[Number(s.store_id)];
+    if (!info || seen.has(info.name)) return [];
+    seen.add(info.name);
+    return [{ store: info.name, kind: info.kind, url }];
+  });
+}
+
 /** Numéro Steam d'un jeu, ou null. */
 export async function steamId(id) {
   const { results = [] } = await rawg(`/games/${id}/stores`, {}, 30 * DAY);

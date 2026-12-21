@@ -51,6 +51,10 @@ export const config = {
   rawgBase: (process.env.RAWG_BASE_URL || 'https://api.rawg.io/api').replace(/\/+$/, ''),
   images: (process.env.RAWG_IMAGE_BASE || 'https://media.rawg.io/media').replace(/\/+$/, ''),
   sharkBase: (process.env.CHEAPSHARK_BASE_URL || 'https://www.cheapshark.com/api/1.0').replace(/\/+$/, ''),
+  fxBase: (process.env.FX_BASE_URL || 'https://api.frankfurter.app').replace(/\/+$/, ''),
+  itadBase: (process.env.ITAD_BASE_URL || 'https://api.isthereanydeal.com').replace(/\/+$/, ''),
+  steamStoreBase: (process.env.STEAM_STORE_BASE_URL || 'https://store.steampowered.com').replace(/\/+$/, ''),
+  steamApiBase: (process.env.STEAM_API_BASE_URL || 'https://api.steampowered.com').replace(/\/+$/, ''),
   // Mailgun : vide = adresses officielles selon la région choisie dans l'administration (la variable ne sert qu'aux tests).
   mailgunBase: (process.env.MAILGUN_BASE_URL || '').replace(/\/+$/, ''),
   userAgent: 'GameFinder/0.1 (self-hosted)',

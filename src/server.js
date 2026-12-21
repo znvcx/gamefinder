@@ -10,7 +10,7 @@ import { router as searchRoutes } from './routes/search.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { router as listRoutes } from './routes/lists.js';
-import { router as shareRoutes, publicRouter as sharedRoutes } from './routes/shares.js';
+import { router as shareRoutes, publicRouter as sharedRoutes, sharePreviewHandler } from './routes/shares.js';
 import { router as playRoutes } from './routes/play.js';
 import { getSetting, rawgStatus, publicConfig, getConfigVersion } from './services/settings.js';
 import { trending } from './rawg/api.js';
@@ -149,6 +149,7 @@ app.use(
     },
   })
 );
+app.get('/s/:token', loadUser, sharePreviewHandler);
 app.get('/{*splat}', (_req, res) => res.sendFile(path.join(config.publicDir, 'index.html')));
 
 const server = app.listen(config.port, config.host, () => {

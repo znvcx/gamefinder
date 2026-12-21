@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-21",
+    "changes": [
+      "Tu peux maintenant afficher les prix en euros ou en francs suisses, fixer un prix cible, explorer les prochaines sorties, importer ta bibliothèque Steam, voir les infos pratiques Steam, filtrer en français ou à la manette, consulter les jeux écartés et partager tes liens avec un bel aperçu."
+    ]
+  },
+  {
     "version": "0.1.4",
     "date": "2026-12-21",
     "changes": [

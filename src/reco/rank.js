@@ -34,11 +34,33 @@ export function preScore(c, intent, profile) {
 /** Machines qui font tourner un jeu : une PS5 lit aussi les jeux PS4. */
 export const expandPlatforms = (ids) => [...new Set(ids.flatMap((id) => [id, ...(PLATFORMS.find((p) => p.id === id)?.runs || [])]))];
 
+export const PROTECTED_REASONS = new Set(['adult', 'age', 'limits']);
+
+export const REJECT_LABELS = {
+  played: 'déjà joué',
+  disliked: 'tu l’as noté bas',
+  platform: 'pas sur tes machines',
+  hours: 'durée différente de ta demande',
+  year: 'hors de la période demandée',
+  genre: 'genre exclu',
+  theme: 'thème exclu',
+  mode: 'mode de jeu différent',
+  rating: 'note presse insuffisante',
+  unreleased: 'pas encore sorti',
+  shown: 'déjà proposé',
+  edition: 'autre édition d’un jeu déjà présent',
+  price: 'au-dessus du budget',
+  language: 'langue non disponible',
+  controller: 'manette non prise en charge',
+  deck: 'non compatible Steam Deck',
+  empty: 'fiche incomplète',
+};
+
 /**
  * Contraintes dures, vérifiées sur les données réelles : un jeu qui ne les respecte pas est retiré,
  * même si l'IA l'avait proposé. Renvoie la raison du rejet, ou null.
  */
-export function rejectReason(d, intent, profile, { exclude = new Set(), maxAge = null, limits = null, platforms = [] } = {}) {
+export function rejectReason(d, intent, profile, { exclude = new Set(), maxAge = null, limits = null, platforms = [], strictPractical = true } = {}) {
   const r = d.ref;
   if (d.adult) return 'adult';
   if (!ageAllowed(d, maxAge)) return 'age';
@@ -59,6 +81,14 @@ export function rejectReason(d, intent, profile, { exclude = new Set(), maxAge =
   if (intent.hoursMax && d.playtime && d.playtime > intent.hoursMax * 1.25) return 'hours';
   if (intent.hoursMin && d.playtime && d.playtime < intent.hoursMin * 0.6) return 'hours';
   if (intent.minRating && d.metacritic && d.metacritic < intent.minRating - 3) return 'rating';
+  // Critères pratiques (Steam) : inconnus, ils ne disqualifient jamais.
+  if (strictPractical && d.steam) {
+    if (intent.languages?.length && Array.isArray(d.steam.languageCodes) && d.steam.languageCodes.length) {
+      if (!intent.languages.every((l) => d.steam.languageCodes.includes(l))) return 'language';
+    }
+    if (intent.controller && d.steam.controller === 'none') return 'controller';
+    if (intent.deck && d.steam.deck === 'unsupported') return 'deck';
+  }
   if (!d.image) return 'empty';
   return null;
 }
@@ -79,6 +109,13 @@ export function candidateLine(d) {
   if (d.votes) bits.push(`players ${d.vote}/5 (${d.votes})`);
   if (d.metacritic) bits.push(`press ${d.metacritic}/100`);
   if (d.price) bits.push(`from $${d.price.price}`);
+  if (d.steam) {
+    const sbits = [];
+    if (d.steam.french?.interface) sbits.push(d.steam.french.audio ? 'French audio+text' : 'French text');
+    if (d.steam.controller && d.steam.controller !== 'none') sbits.push(`controller:${d.steam.controller}`);
+    if (d.steam.deck) sbits.push(`deck:${d.steam.deck}`);
+    if (sbits.length) bits.push(sbits.join(', '));
+  }
   if (d.overview) bits.push(truncate(field(d.overview.replace(/\s+/g, ' '), 280), 240));
   return bits.filter((b) => b !== null && b !== undefined && b !== '').join(' | ');
 }
