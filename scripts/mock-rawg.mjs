@@ -128,6 +128,32 @@ function shark(path, p) {
   return null;
 }
 
+// ---------------------------------------------------------------- API Web Steam
+
+// Un seul joueur public (« demo ») et un profil privé (« prive »).
+const STEAM_PLAYER = '76561198000000001';
+const STEAM_PRIVATE = '76561198000000002';
+const STEAM_LIBRARY = [
+  [1145360, 'Hades', 3600],
+  [504230, 'Celeste', 300],
+  [413150, 'Stardew Valley', 0],
+  [999001, 'Jeu Steam Inconnu', 120],
+];
+
+function steamApi(path, p) {
+  if (p.get('key') !== 'mock') return [403, {}];
+  if (path === '/ISteamUser/ResolveVanityURL/v1/') {
+    const ids = { demo: STEAM_PLAYER, prive: STEAM_PRIVATE };
+    const id = ids[p.get('vanityurl')];
+    return [200, { response: id ? { success: 1, steamid: id } : { success: 42, message: 'No match' } }];
+  }
+  if (path === '/IPlayerService/GetOwnedGames/v1/') {
+    if (p.get('steamid') !== STEAM_PLAYER) return [200, { response: {} }];
+    return [200, { response: { game_count: STEAM_LIBRARY.length, games: STEAM_LIBRARY.map(([appid, name, playtime_forever]) => ({ appid, name, playtime_forever })) } }];
+  }
+  return [404, {}];
+}
+
 // ---------------------------------------------------------------- serveur
 
 export function startMock(port = 0, host = '127.0.0.1') {
@@ -149,6 +175,7 @@ export function startMock(port = 0, host = '127.0.0.1') {
       const body = shark(url.pathname.slice(6), url.searchParams);
       return body ? send(200, body) : send(404, {});
     }
+    if (url.pathname.startsWith('/steamapi/')) return send(...steamApi(url.pathname.slice(9), url.searchParams));
     const p = url.searchParams;
     if (p.get('key') !== 'mock') return send(401, { error: 'The API key is not found' });
     if (url.pathname === '/genres') return send(200, { count: 0, results: [] });
@@ -179,7 +206,7 @@ export function startMock(port = 0, host = '127.0.0.1') {
         base,
         log,
         close: () => server.close(),
-        env: { RAWG_API_KEY: 'mock', RAWG_BASE_URL: base, RAWG_IMAGE_BASE: `${base}/media`, CHEAPSHARK_BASE_URL: `${base}/shark` },
+        env: { RAWG_API_KEY: 'mock', RAWG_BASE_URL: base, RAWG_IMAGE_BASE: `${base}/media`, CHEAPSHARK_BASE_URL: `${base}/shark`, STEAM_API_BASE_URL: `${base}/steamapi` },
       });
     });
   });

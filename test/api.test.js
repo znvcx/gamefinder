@@ -206,6 +206,32 @@ test('import CSV et export', async () => {
   assert.ok(exp.marks.some((m) => m.title === 'Celeste' && m.rating === 9));
 });
 
+test('import Steam : heures jouées, avis estimés, profil privé expliqué', async () => {
+  const sam = app.client();
+  assert.equal((await sam.register('Sam')).status, 201);
+  const sync = async (steamId) => (await sam.post('/me/steam/import', { steamId })).events().find((e) => e.type === 'done' || e.type === 'error');
+  assert.match((await sync('demo')).message, /clé API Steam/);
+  assert.equal((await lea.patch('/admin/config', { values: { 'integrations.steamApiKey': 'mock' } })).status, 200);
+
+  // Une partie déjà suivie à la main garde son état ; l'import ne fait que monter les heures.
+  await sam.put(`/progress/${id('Celeste')}`, { state: 'paused', hours: 2 });
+  const done = await sync('https://steamcommunity.com/id/demo');
+  assert.equal(done.type, 'done', done.message);
+  assert.equal(done.total, 4);
+  assert.deepEqual(done.notFound, ['Jeu Steam Inconnu']);
+  assert.equal(done.me.user.prefs.steamId, '76561198000000001');
+  const progress = Object.fromEntries((await sam.get('/progress')).json.items.map((g) => [g.title, g.progress]));
+  assert.equal(progress.Hades.state, 'done');
+  assert.equal(progress.Hades.hours, 60);
+  assert.equal(progress.Celeste.state, 'paused');
+  assert.equal(progress.Celeste.hours, 5);
+  assert.equal((await sam.get(`/game/${id('Hades')}?lite=1`)).json.mark?.rating, 9);
+
+  // Relancer ne change rien et ne casse rien.
+  assert.equal((await sync('demo')).type, 'done');
+  assert.match((await sync('prive')).message, /privé/);
+});
+
 test('administration : réservée, et la clé RAWG ne ressort jamais', async () => {
   assert.equal((await tom.get('/admin')).status, 403);
   const a = await lea.get('/admin');

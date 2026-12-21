@@ -151,15 +151,18 @@ export async function importSteamLibrary(user, input, onProgress = () => {}) {
         }
       }
       if (g.hours >= 1) {
-        const prevRow = q.one('SELECT data FROM progress WHERE user_id = ? AND game_id = ?', user.id, rawgId);
-        const prevProg = jsonParse(prevRow?.data, {});
-        const state = prevProg?.state || (g.hours >= 10 ? 'done' : 'playing');
-        const nextHours = Math.max(Number(prevProg?.hours) || 0, Math.round(g.hours));
+        const prev = q.one('SELECT state, hours FROM progress WHERE user_id = ? AND game_id = ?', user.id, rawgId);
+        // Un suivi déjà choisi à la main est gardé ; seules les heures montent.
+        const state = prev?.state || (g.hours >= 10 ? 'done' : 'playing');
+        const hours = Math.max(Number(prev?.hours) || 0, Math.round(g.hours));
         q.run(
-          'INSERT INTO progress (user_id, game_id, data) VALUES (?, ?, ?) ON CONFLICT (user_id, game_id) DO UPDATE SET data = excluded.data',
+          `INSERT INTO progress (user_id, game_id, state, hours, updated_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (user_id, game_id) DO UPDATE SET hours = excluded.hours`,
           user.id,
           rawgId,
-          JSON.stringify({ ...prevProg, state, hours: nextHours, source: prevProg?.source || 'steam' })
+          state,
+          hours,
+          now()
         );
       }
     }

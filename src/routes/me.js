@@ -238,6 +238,7 @@ router.post('/steam/import', async (req, res) => {
     const result = await importSteamLibrary(req.user, input, (p) => send({ type: 'progress', ...p }));
     send({ type: 'done', ...result, me: mePayload(req.user.id) });
   } catch (err) {
+    if (!err.status) console.error('[steam] import interrompu :', err);
     send({ type: 'error', message: err.status ? err.message : "La synchronisation Steam s'est arrêtée en cours de route." });
   } finally {
     clearInterval(keepAlive);
