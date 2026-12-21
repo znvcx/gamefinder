@@ -58,6 +58,13 @@ const PUBLIC = [
   [/^#\/changelog$/, changelog, true],
 ];
 
+// Titre d'onglet des pages publiques, le même que celui rendu par le serveur pour les moteurs de recherche.
+const TITLES = { '#/a-propos': (n) => `À propos de ${n}`, '#/changelog': (n) => `Change Logs · ${n}` };
+const setTitle = (hash) => {
+  const name = cfg('instanceName') || 'GameFinder';
+  document.title = (TITLES[hash] || ((n) => n))(name);
+};
+
 const app = document.getElementById('app');
 let cleanup = null;
 let currentKey = null;
@@ -225,6 +232,7 @@ async function route() {
     shellCleanup?.();
     shellCleanup = null;
     currentKey = null;
+    setTitle(hash);
     app.innerHTML = '';
     cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
     return;
@@ -254,6 +262,7 @@ async function renderView(hash) {
   cleanup?.();
   cleanup = null;
   currentKey = key;
+  setTitle(hash);
   for (const a of document.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -344,6 +353,11 @@ export async function boot() {
   currentKey = null;
   route();
 }
+
+// Arrivée par une adresse réelle (celles des moteurs de recherche) : on passe à la route de l'interface.
+const PATH_ROUTES = { 'a-propos': '#/a-propos', changelog: '#/changelog' };
+const landing = PATH_ROUTES[location.pathname.split('/').pop()];
+if (landing && !location.hash) history.replaceState(null, '', `./${landing}`);
 
 bindMarks();
 bindRates();

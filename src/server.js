@@ -16,6 +16,7 @@ import { getSetting, rawgStatus, publicConfig, getConfigVersion } from './servic
 import { trending } from './rawg/api.js';
 import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
 import { refreshAlerts } from './services/alerts.js';
+import { PAGES, renderShell, robotsTxt, sitemapXml, indexingAllowed } from './services/seo.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -65,7 +66,7 @@ const objectBody = (req, _res, next) => {
 };
 api.use((req, res, next) => (req.path === '/me/import' ? next() : jsonSmall(req, res, next)));
 api.use((_req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
   next();
 });
 api.use(objectBody);
@@ -141,8 +142,29 @@ app.get(['/sw.js', '/manifest.webmanifest'], (_req, res, next) => {
   res.set('Cache-Control', 'no-cache');
   next();
 });
+// Référencement : l'accueil et les pages publiques reçoivent leur en-tête (titre, description, aperçus) côté serveur.
+const sendShell = (req, res, pagePath, status = 200) =>
+  res
+    .status(status)
+    .set({ 'Cache-Control': 'no-cache', 'Content-Type': 'text/html; charset=utf-8', ...(status === 200 && indexingAllowed() ? {} : { 'X-Robots-Tag': 'noindex' }) })
+    .send(renderShell(req, pagePath, { indexable: status === 200 && indexingAllowed() }));
+app.get('/robots.txt', (req, res) => res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt(req)));
+app.get('/sitemap.xml', (req, res) => {
+  if (!indexingAllowed()) return res.status(404).type('text/plain').send('Pas de plan du site : cette instance ne demande pas à être indexée.');
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapXml(req));
+});
+app.get('/index.html', (_req, res) => res.redirect(301, './'));
+const basePath = config.basePath === '/' ? '' : config.basePath;
+for (const pagePath of Object.keys(PAGES))
+  app.get(pagePath, (req, res) => {
+    // « /a-propos/ » casserait les chemins relatifs des feuilles de style : une seule adresse par page.
+    if (pagePath !== '/' && req.path.endsWith('/')) return res.redirect(301, `${basePath}${pagePath}`);
+    sendShell(req, res, pagePath);
+  });
+
 app.use(
   express.static(config.publicDir, {
+    index: false,
     maxAge: '1h',
     setHeaders: (res, file) => {
       if (/\.(js|css|html|json)$/.test(file)) res.set('Cache-Control', 'no-cache');
@@ -150,7 +172,8 @@ app.use(
   })
 );
 app.get('/s/:token', loadUser, sharePreviewHandler);
-app.get('/{*splat}', (_req, res) => res.sendFile(path.join(config.publicDir, 'index.html')));
+// Toute autre adresse : l'application se charge quand même, mais les robots apprennent que la page n'existe pas.
+app.get('/{*splat}', (req, res) => sendShell(req, res, '/', 404));
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`\n  GameFinder tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);

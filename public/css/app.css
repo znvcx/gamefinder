@@ -1527,3 +1527,9 @@ button.pref[data-state='like']:hover { color: #2a0f06; border-color: var(--silve
 .blurup img[data-fade] { opacity: 0; transition: opacity 0.4s var(--ease); }
 .blurup img[data-fade].in { opacity: 1; }
 @media (max-width: 760px) { .pick-feature .pick-art.blurup { background: var(--velvet); } }
+
+/* ---------------------------------------------------------------- sans JavaScript */
+.noscript { max-width: 40rem; margin: 0 auto; padding: 4rem var(--gutter); display: grid; gap: 1rem; color: var(--silver-hi); line-height: 1.6; }
+.noscript h1 { font: 600 var(--t-3xl, 3rem) / 1 var(--display); }
+.noscript ul { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.noscript a { color: var(--lamp); }

@@ -46,6 +46,10 @@ Module identique dans chaque « Finder » (aucune dépendance entre projets : la
 - CheapShark (`services/prices.js`) : interrogé après l'affichage (`/api/prices`), jamais bloquant. Les liens passent par sa redirection, comme il le demande.
 - Alertes (`services/alerts.js`) : calculées à la visite, sans notification poussée.
 
+## Référencement (`services/seo.js`)
+
+L'interface reste une application à ancres, mais l'accueil, `/a-propos` et `/changelog` sont de vraies adresses : le serveur y renvoie `index.html` avec un en-tête complet (titre, description, adresse canonique, Open Graph, Twitter, données structurées `WebApplication` sur l'accueil, balises de validation) et un contenu lisible sans JavaScript dans `<noscript>`. Arrivée sur l'une d'elles, l'interface passe à la route correspondante (`#/a-propos`). `robots.txt` et `sitemap.xml` sont générés ; toute autre adresse répond 404 (l'application se charge quand même) ; l'API et les partages (`/s/<jeton>`) portent `X-Robots-Tag: noindex`. Réglages du domaine `seo` : indexation (désactivable pour une instance privée), description, adresse de référence (sinon `mail.publicUrl`, sinon celle de la requête), image d'aperçu, codes Google et Bing.
+
 ## Interface (`public/`)
 
 - `js/app.js` : routage par ancre. La fiche d'un jeu (`#/j/<id>`) est une page comme les autres, avec son titre d'onglet ; « Retour » remonte l'historique, et chaque entrée d'historique garde sa position de défilement (`history.state.scrollY`) pour retrouver la liste là où on l'avait laissée.

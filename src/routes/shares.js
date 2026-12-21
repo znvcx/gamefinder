@@ -121,7 +121,8 @@ const previewImg = (path) => (path && /^(?:games|screenshots)\/[\w./-]+$/.test(p
 export function sharePreviewHandler(req, res) {
   const token = String(req.params.token || '');
   const data = sharedPayload(token, { visitorMaxAge: req.user?.max_age ?? null });
-  res.set('Cache-Control', 'no-store');
+  // Un partage reste personnel : aperçu pour les messageries, mais jamais dans un moteur de recherche.
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
   if (!data) {
     res.status(404).type('html').send('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lien introuvable</title><body><p>Ce lien de partage n’existe pas ou n’est plus actif.</p></body></html>');
     return;
@@ -134,6 +135,7 @@ export function sharePreviewHandler(req, res) {
   const desc = data.intro || data.summary || (count === 1 ? `${data.items[0].title}, partagé par ${data.owner}.` : `${count} jeux partagés par ${data.owner}.`);
   const image = previewImg(data.items[0]?.image);
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
+<meta name="robots" content="noindex">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${escHtml(appName)}">
 <meta property="og:title" content="${escHtml(title)}">
