@@ -197,6 +197,30 @@ test('contrôle parental : les jeux pour adultes disparaissent partout', async (
   assert.equal((await kid.get('/quick?q=elden')).json.results.length, 0);
 });
 
+test('contrôle parental : une mise à jour groupée respecte le rôle final', async () => {
+  const member = app.client();
+  const { user } = (await member.register('Camille')).json;
+  const path = `/admin/users/${user.id}`;
+  const account = async () => (await lea.get('/admin/users')).json.users.find((u) => u.id === user.id);
+
+  assert.equal((await lea.patch(path, { maxAge: 10 })).status, 200);
+  assert.equal((await lea.patch(path, { role: 'admin', maxAge: 13, disabled: true })).status, 400);
+  let updated = await account();
+  assert.equal(updated.role, 'user');
+  assert.equal(updated.maxAge, 10);
+  assert.equal(updated.disabled, false);
+
+  assert.equal((await lea.patch(path, { role: 'admin' })).status, 200);
+  updated = await account();
+  assert.equal(updated.role, 'admin');
+  assert.equal(updated.maxAge, null);
+
+  assert.equal((await lea.patch(path, { role: 'user', maxAge: 13 })).status, 200);
+  updated = await account();
+  assert.equal(updated.role, 'user');
+  assert.equal(updated.maxAge, 13);
+});
+
 test('import CSV et export', async () => {
   const r = await tom.post('/me/import', { text: 'titre;note;statut\nCeleste;9;joué\nDisco Elysium;;à jouer\nJeu Qui N’existe Pas;3;joué\n' });
   const done = r.events().find((e) => e.type === 'done');

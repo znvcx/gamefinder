@@ -3,7 +3,7 @@ import { guestsToday } from '../services/demo.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { q, validateBackup } from '../db/index.js';
+import { q, tx, validateBackup } from '../db/index.js';
 import { HttpError, cleanText, clamp } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
@@ -240,29 +240,39 @@ function target(req) {
 }
 
 router.patch('/users/:id', (req, res) => {
-  const u = target(req);
-  if (req.body.disabled !== undefined && typeof req.body.disabled !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
-  if (req.body.role !== undefined) {
-    if (!['user', 'admin'].includes(req.body.role)) throw new HttpError(400, 'Rôle invalide.');
-    // Un administrateur n'a pas de contrôle parental.
-    q.run('UPDATE users SET role = ?, max_age = CASE WHEN ? = \'admin\' THEN NULL ELSE max_age END WHERE id = ?', req.body.role, req.body.role, u.id);
-    console.log(`[admin] #${req.user.id} : compte #${u.id} devient ${req.body.role === 'admin' ? 'administrateur' : 'membre'}.`);
+  const { role, disabled, instanceKeys, maxAge } = req.body;
+  const u = tx(() => {
+    const u = target(req);
+    if (disabled !== undefined && typeof disabled !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
+    if (role !== undefined && !['user', 'admin'].includes(role)) throw new HttpError(400, 'Rôle invalide.');
+    if (instanceKeys !== undefined && typeof instanceKeys !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
+
+    const age = maxAge == null ? maxAge : Number(maxAge);
+    if (age != null) {
+      if (!AGE_CHOICES.includes(age)) throw new HttpError(400, 'Âge invalide.');
+      if ((role ?? u.role) === 'admin') throw new HttpError(400, "Un administrateur ne peut pas avoir de contrôle parental : retire-lui d'abord ce rôle.");
+    }
+
+    if (role !== undefined) {
+      // Un administrateur n'a pas de contrôle parental.
+      q.run('UPDATE users SET role = ?, max_age = CASE WHEN ? = \'admin\' THEN NULL ELSE max_age END WHERE id = ?', role, role, u.id);
+    }
+    if (disabled !== undefined) {
+      q.run('UPDATE users SET disabled = ? WHERE id = ?', disabled ? 1 : 0, u.id);
+      if (disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
+    }
+    if (instanceKeys !== undefined) q.run('UPDATE users SET instance_keys = ? WHERE id = ?', instanceKeys, u.id);
+    if (age !== undefined) q.run('UPDATE users SET max_age = ? WHERE id = ?', age, u.id);
+    return u;
+  });
+  if (role !== undefined) {
+    console.log(`[admin] #${req.user.id} : compte #${u.id} devient ${role === 'admin' ? 'administrateur' : 'membre'}.`);
   }
-  if (req.body.disabled !== undefined) {
-    q.run('UPDATE users SET disabled = ? WHERE id = ?', req.body.disabled ? 1 : 0, u.id);
-    if (req.body.disabled) q.run('DELETE FROM sessions WHERE user_id = ?', u.id);
-    console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.disabled ? 'suspendu' : 'réactivé'}.`);
+  if (disabled !== undefined) {
+    console.log(`[admin] #${req.user.id} : compte #${u.id} ${disabled ? 'suspendu' : 'réactivé'}.`);
   }
-  if (req.body.instanceKeys !== undefined) {
-    if (typeof req.body.instanceKeys !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
-    q.run('UPDATE users SET instance_keys = ? WHERE id = ?', req.body.instanceKeys, u.id);
-    console.log(`[admin] #${req.user.id} : compte #${u.id} ${req.body.instanceKeys ? 'a accès aux' : "n'a plus accès aux"} clés IA de l'instance.`);
-  }
-  if (req.body.maxAge !== undefined) {
-    const age = req.body.maxAge === null ? null : Number(req.body.maxAge);
-    if (age !== null && !AGE_CHOICES.includes(age)) throw new HttpError(400, 'Âge invalide.');
-    if (age !== null && u.role === 'admin') throw new HttpError(400, "Un administrateur ne peut pas avoir de contrôle parental : retire-lui d'abord ce rôle.");
-    q.run('UPDATE users SET max_age = ? WHERE id = ?', age, u.id);
+  if (instanceKeys !== undefined) {
+    console.log(`[admin] #${req.user.id} : compte #${u.id} ${instanceKeys ? 'a accès aux' : "n'a plus accès aux"} clés IA de l'instance.`);
   }
   res.json({ ok: true });
 });
