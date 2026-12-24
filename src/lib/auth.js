@@ -159,7 +159,7 @@ function ssoAccount(req, login) {
       login,
       instanceKeysForNewAccount()
     );
-    console.log(`[comptes] ${login} arrive par le portail${role === 'admin' ? ' (administrateur)' : ''}.`);
+    console.log(`[comptes] le compte #${r.lastInsertRowid} arrive par le portail${role === 'admin' ? ' (administrateur)' : ''}.`);
     u = q.one('SELECT * FROM users WHERE id = ?', r.lastInsertRowid);
   }
   return u.disabled ? null : u;

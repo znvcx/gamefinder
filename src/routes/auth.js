@@ -106,7 +106,7 @@ router.post('/register', (req, res) => {
     language,
     instanceKeysForNewAccount()
   );
-  if (becomesAdmin) console.log(`[comptes] ${email} est administrateur de l'instance.`);
+  if (becomesAdmin) console.log(`[comptes] le compte #${r.lastInsertRowid} est administrateur de l'instance.`);
   createSession(res, r.lastInsertRowid);
   res.status(201).json(mePayload(r.lastInsertRowid));
 });
