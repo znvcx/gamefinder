@@ -241,6 +241,7 @@ function target(req) {
 
 router.patch('/users/:id', (req, res) => {
   const u = target(req);
+  if (req.body.disabled !== undefined && typeof req.body.disabled !== 'boolean') throw new HttpError(400, 'Valeur invalide.');
   if (req.body.role !== undefined) {
     if (!['user', 'admin'].includes(req.body.role)) throw new HttpError(400, 'Rôle invalide.');
     // Un administrateur n'a pas de contrôle parental.
