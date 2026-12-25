@@ -49,27 +49,35 @@ async function stream(path, body, onEvent, signal) {
     }
     onEvent(ev);
   };
-  for (;;) {
-    let chunk;
-    try {
-      chunk = await reader.read();
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      throw new ApiError(0, 'La connexion a été interrompue.');
+  try {
+    for (;;) {
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        throw new ApiError(0, 'La connexion a été interrompue.');
+      }
+      const { value, done } = chunk;
+      if (done) {
+        buf += decoder.decode();
+        if (buf) dispatch(buf);
+        break;
+      }
+      buf += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        dispatch(line);
+      }
     }
-    const { value, done } = chunk;
-    if (done) {
-      buf += decoder.decode();
-      if (buf) dispatch(buf);
-      break;
-    }
-    buf += decoder.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl);
-      buf = buf.slice(nl + 1);
-      dispatch(line);
-    }
+  } catch (err) {
+    // L’annulation peut échouer si le flux est déjà en erreur. On conserve l’erreur initiale.
+    await reader.cancel().catch(() => {});
+    throw err;
+  } finally {
+    reader.releaseLock();
   }
 }
 
