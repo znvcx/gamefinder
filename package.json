@@ -1,6 +1,6 @@
 {
   "name": "gamefinder",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "Choisis les jeux et les thèmes que tu aimes : GameFinder dresse ton profil et une IA te propose des jeux réels, avec leur meilleur prix.",
   "type": "module",
