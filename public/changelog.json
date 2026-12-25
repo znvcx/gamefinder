@@ -1,7 +1,7 @@
 [
   {
-    "version": null,
-    "date": "2026-12-24",
+    "version": "0.1.8",
+    "date": "2026-12-25",
     "changes": [
       "La gestion des comptes dans l'administration est plus fiable lors des changements de réglages."
     ]
