@@ -153,6 +153,31 @@ test('résumé quotidien : après l’heure choisie, une fois par jour', async (
   assert.equal(await N.flushMail({ at: new Date(2031, 0, 6, 9, 0) }), 1, 'le lendemain');
 });
 
+test('résumé quotidien : un seul envoi par jour civil même à minuit, et sans retard après un envoi tardif', async () => {
+  const id = addUser('marc');
+  await confirm(id, 'daily');
+  try {
+    // Cas 1 : résumé réglé à minuit (0 h) -> ne pas envoyer deux fois le même jour civil.
+    updateSettings({ 'mail.digestHour': 0 }, null);
+    N.queueMail(id, { key: 'm1', title: 'Minuit' });
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 10, 0, 5) }), 1, 'envoi à minuit');
+    N.queueMail(id, { key: 'm2', title: 'Soirée' });
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 10, 20, 5) }), 0, 'même jour civil même 20 h plus tard');
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 10, 23, 55) }), 0, 'toujours le même jour civil');
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 11, 0, 5) }), 1, 'jour civil suivant');
+
+    // Cas 2 : envoi tardif (22 h) -> le lendemain à l’heure configurée (8 h) n’est pas retardé.
+    updateSettings({ 'mail.digestHour': 8 }, null);
+    N.queueMail(id, { key: 't1', title: 'Tardif' });
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 12, 22, 0) }), 1, 'envoi tardif');
+    N.queueMail(id, { key: 't2', title: 'Lendemain matin' });
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 13, 7, 59) }), 0, 'avant l’heure configurée');
+    assert.equal(await N.flushMail({ at: new Date(2031, 1, 13, 9, 0) }), 1, 'le lendemain après l’heure configurée même moins de 20 h après');
+  } finally {
+    updateSettings({ 'mail.digestHour': 8 }, null);
+  }
+});
+
 test('désinscription : un clic, plus rien ne part, et ce qui attendait est jeté', async () => {
   const id = addUser('ugo');
   await confirm(id, 'instant');

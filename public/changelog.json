@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "Le résumé quotidien par e-mail part désormais une seule fois par jour, sans doublon ni retard le lendemain."
+    ]
+  },
+  {
     "version": "0.1.8",
     "date": "2026-12-25",
     "changes": [

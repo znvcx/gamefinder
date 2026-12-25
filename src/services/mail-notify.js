@@ -23,6 +23,7 @@ const INSTANT_GAP_MS = 5 * 60_000; // des alertes proches partent ensemble, dans
 const MAX_TRIES = 5;
 const PER_RUN = 40; // messages au plus par passage
 const nowIso = () => new Date().toISOString();
+const localDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** Vrai si l'instance peut envoyer des notifications : Mailgun prêt, interrupteur actif et adresse publique connue. */
@@ -144,9 +145,10 @@ export async function flushMail({ at = new Date(), max = PER_RUN } = {}) {
       q.run('DELETE FROM mail_outbox WHERE user_id = ? AND sent_at IS NULL', userId);
       continue;
     }
-    const since = prefs.last_sent_at ? at.getTime() - Date.parse(prefs.last_sent_at) : Infinity;
+    const lastSentMs = prefs.last_sent_at ? Date.parse(prefs.last_sent_at) : NaN;
+    const since = Number.isFinite(lastSentMs) ? at.getTime() - lastSentMs : Infinity;
     if (prefs.mode === 'instant' && since < INSTANT_GAP_MS) continue;
-    if (prefs.mode === 'daily' && (since < 20 * HOUR || at.getHours() < digestHour)) continue;
+    if (prefs.mode === 'daily' && (at.getHours() < digestHour || (Number.isFinite(lastSentMs) && localDayKey(new Date(lastSentMs)) === localDayKey(at)))) continue;
     const items = q.all('SELECT id, title, body, link FROM mail_outbox WHERE user_id = ? AND sent_at IS NULL AND tries < ? ORDER BY id LIMIT 30', userId, MAX_TRIES);
     if (!items.length) continue;
     const ids = items.map((i) => i.id);
