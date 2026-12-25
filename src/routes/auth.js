@@ -74,6 +74,19 @@ export function mePayload(userId) {
   };
 }
 
+function validateNewAccount(req) {
+  const email = cleanText(req.body.email, 254).toLowerCase();
+  const name = cleanText(req.body.name, 40);
+  const password = String(req.body.password || '');
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, "L'adresse e-mail n'est pas valide.");
+  if (!name) throw new HttpError(400, 'Indique un prénom ou un pseudo.');
+  checkNewPassword(password, { email, name });
+  // Compté après la vérification du formulaire (une faute de frappe ne coûte rien), avant de dire si l'adresse est prise.
+  rateLimit(`register:${req.ip}`, 8, 3600_000);
+  if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
+  return { email, name, password };
+}
+
 router.post('/register', (req, res) => {
   const noAdmin = !adminExists();
   const code = cleanText(req.body.setupCode, 200);
@@ -86,15 +99,7 @@ router.post('/register', (req, res) => {
   const becomesAdmin = noAdmin && (codeOk || (!config.setupCode && firstUser));
   if (getSetting('registrationMode') === 'closed' && !becomesAdmin) throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
 
-  const email = cleanText(req.body.email, 254).toLowerCase();
-  const name = cleanText(req.body.name, 40);
-  const password = String(req.body.password || '');
-  if (!EMAIL_RE.test(email)) throw new HttpError(400, "L'adresse e-mail n'est pas valide.");
-  if (!name) throw new HttpError(400, 'Indique un prénom ou un pseudo.');
-  checkNewPassword(password, { email, name });
-  // Compté après la vérification du formulaire (une faute de frappe ne coûte rien), avant de dire si l'adresse est prise.
-  rateLimit(`register:${req.ip}`, 8, 3600_000);
-  if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
+  const { email, name, password } = validateNewAccount(req);
   const language = getSetting('defaultLanguage');
   const r = q.run(
     "INSERT INTO users (uuid, email, name, password_hash, role, language, instance_keys, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
@@ -147,14 +152,7 @@ router.post('/guest', (req, res) => {
 router.post('/guest/convert', requireAuth, (req, res) => {
   if (!req.user.guest) throw new HttpError(400, 'Ce compte n’est pas un compte d’essai.');
   if (getSetting('registrationMode') === 'closed') throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
-  const email = cleanText(req.body.email, 254).toLowerCase();
-  const name = cleanText(req.body.name, 40);
-  const password = String(req.body.password || '');
-  if (!EMAIL_RE.test(email)) throw new HttpError(400, "L'adresse e-mail n'est pas valide.");
-  if (!name) throw new HttpError(400, 'Indique un prénom ou un pseudo.');
-  checkNewPassword(password, { email, name });
-  rateLimit(`register:${req.ip}`, 8, 3600_000);
-  if (q.one('SELECT 1 FROM users WHERE email = ?', email)) throw new HttpError(409, 'Un compte existe déjà avec cette adresse.');
+  const { email, name, password } = validateNewAccount(req);
   q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0, instance_keys = ? WHERE id = ?', email, name, hashPassword(password), instanceKeysForNewAccount(), req.user.id);
   // La session d'essai, courte, laisse place à une session normale.
   q.run('DELETE FROM sessions WHERE user_id = ?', req.user.id);
