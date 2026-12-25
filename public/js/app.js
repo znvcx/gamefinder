@@ -158,15 +158,49 @@ let shellCleanup = null;
 function bindShell(signal) {
   const btn = $('.avatar');
   const pop = $('.menu-pop');
-  const close = () => {
+  const menuItems = () => [...pop.querySelectorAll('[role="menuitem"]')];
+  const close = (refocus = false) => {
+    if (pop.hidden) return;
     pop.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
+    if (refocus) btn.focus();
+  };
+  const openMenu = (focusIdx = -1) => {
+    pop.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    if (focusIdx >= 0) menuItems()[focusIdx]?.focus();
   };
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    pop.hidden = !pop.hidden;
-    btn.setAttribute('aria-expanded', String(!pop.hidden));
+    if (pop.hidden) openMenu();
+    else close();
   });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const list = menuItems();
+    if (!list.length) return;
+    openMenu(e.key === 'ArrowDown' ? 0 : list.length - 1);
+  });
+  pop.addEventListener('keydown', (e) => {
+    const list = menuItems();
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      list[(i + 1) % list.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      list[(i - 1 + list.length) % list.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      list[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      list[list.length - 1].focus();
+    }
+  });
+  $('.menu').addEventListener('keydown', (e) => e.key === 'Escape' && !pop.hidden && close(true));
   document.addEventListener('click', (e) => !e.target.closest('.menu') && close(), { signal });
   pop.addEventListener('click', (e) => e.target.closest('a') && close());
   $('[data-logout]')?.addEventListener('click', async () => {
@@ -215,6 +249,7 @@ function bindQuick(signal) {
     if (list.hidden) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      if (!items.length) return;
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       paint();
     } else if (e.key === 'Enter') {
