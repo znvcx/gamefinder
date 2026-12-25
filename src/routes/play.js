@@ -262,13 +262,28 @@ router.post('/program', async (req, res) => {
   if (plain) chosen = await plainProgram(theme, context, platforms);
   const kept = [];
   const seen = new Set();
-  for (const f of chosen) {
-    if (kept.length >= count) break;
-    const d = await getGame(f.card.id).catch(() => null);
-    // Mêmes garde-fous que la recherche (âge, limites, sortie) ; un programme peut reprendre du déjà joué.
-    if (!d || seen.has(d.id) || rejectReason({ ...d, ref: `g${d.id}` }, sanitizeIntent({ includePlayed: true }), context.profile, { maxAge: context.maxAge, limits: context.limits })) continue;
-    seen.add(d.id);
-    kept.push({ d, why: f.why });
+  const baseIntent = sanitizeIntent({ includePlayed: true });
+  for (let i = 0; i < chosen.length && kept.length < count; ) {
+    const batch = [];
+    const batchIds = new Set();
+    while (i < chosen.length && batch.length < count - kept.length) {
+      const f = chosen[i];
+      if (seen.has(f.card.id)) { i++; continue; }
+      // Si un identifiant se répète dans le lot en cours, on arrête ici pour que le lot suivant commence à sa seconde occurrence.
+      if (batchIds.has(f.card.id)) break;
+      batchIds.add(f.card.id);
+      batch.push(f);
+      i++;
+    }
+    if (!batch.length) break;
+    const details = await pool(batch, 4, (f) => getGame(f.card.id).catch(() => null));
+    for (let j = 0; j < batch.length && kept.length < count; j++) {
+      const d = details[j];
+      // Mêmes garde-fous que la recherche (âge, limites, sortie) ; un programme peut reprendre du déjà joué.
+      if (!d || seen.has(d.id) || rejectReason({ ...d, ref: `g${d.id}` }, baseIntent, context.profile, { maxAge: context.maxAge, limits: context.limits })) continue;
+      seen.add(d.id);
+      kept.push({ d, why: batch[j].why });
+    }
   }
   if (!kept.length) throw new HttpError(404, 'Aucun jeu trouvé pour ce thème. Précise un genre, une époque ou un univers.');
   if (plain) kept.sort((a, b) => (a.d.date || '9999').localeCompare(b.d.date || '9999'));
