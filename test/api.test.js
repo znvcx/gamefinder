@@ -160,6 +160,19 @@ test('bibliothèque, listes et partage public', async () => {
   assert.equal((await app.client().get(`/shared/${token}`)).status, 404);
 });
 
+test('prix cible : un centime est le minimum', async () => {
+  const gameId = id('Dredge');
+  const path = `/me/targets/${gameId}`;
+  assert.equal((await lea.put(`/marks/${gameId}`, { wishlist: true })).status, 200);
+  const saved = await lea.put(path, { target: 0.01 });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.target.target, 0.01);
+  assert.equal((await lea.put(path, { target: 0.001 })).status, 400);
+  const { targets } = (await lea.get('/me/targets')).json;
+  assert.equal(targets.find((t) => t.gameId === gameId).target, 0.01);
+  assert.equal((await lea.del(path)).status, 200);
+});
+
 test('bonnes affaires : remises réelles, jeux évités absents', async () => {
   const { items } = (await lea.get('/deals')).json;
   assert.ok(items.length > 3);

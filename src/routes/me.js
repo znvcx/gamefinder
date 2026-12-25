@@ -199,7 +199,7 @@ router.put('/targets/:gameId', async (req, res) => {
     throw new HttpError(400, "Ce jeu n'a pas de suivi de prix PC.");
   }
   const target = Number(req.body.target);
-  if (!Number.isFinite(target) || target <= 0 || target > 1000) throw new HttpError(400, 'Indique un prix cible compris entre 0,01 et 1000.');
+  if (!Number.isFinite(target) || target < 0.01 || target > 1000) throw new HttpError(400, 'Indique un prix cible compris entre 0,01 et 1000.');
   const currency = isCurrency(req.body.currency) ? req.body.currency.toUpperCase() : userCurrency(req.user);
   const onlyLow = req.body.onlyLow ? 1 : 0;
   q.run(
