@@ -136,6 +136,8 @@ test('fiche, prix, suivi et avis', async () => {
   assert.equal((await lea.put(`/progress/${d.id}`, { state: 'playing', hours: 4.5 })).json.progress.hours, 4.5);
   assert.ok((await lea.get('/home')).json.rows.some((r) => r.id === 'playing'));
   assert.equal((await lea.put(`/progress/${d.id}`, { state: 'done' })).status, 200);
+  assert.equal((await lea.put(`/progress/${d.id}`, { state: 'paused', hours: null })).json.progress.hours, 4.5);
+  assert.equal((await lea.put(`/progress/${d.id}`, { state: 'done', hours: '' })).json.progress.hours, 4.5);
   assert.equal((await lea.get(`/game/${d.id}`)).json.mark.played, true);
   const v = (await lea.post(`/verdict/${d.id}`)).json;
   assert.ok(['yes', 'maybe', 'no'].includes(v.verdict) && v.reasons.length);

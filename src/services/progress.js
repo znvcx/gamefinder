@@ -12,7 +12,8 @@ export async function setProgress(user, id, body) {
   if (!STATES.includes(body.state)) throw new HttpError(400, 'Suivi invalide.');
   await ensureGame(id);
   const cur = q.one('SELECT hours FROM progress WHERE user_id = ? AND game_id = ?', user.id, id);
-  const hours = body.hours !== undefined && Number.isFinite(Number(body.hours)) ? clamp(Math.round(Number(body.hours) * 2) / 2, 0, 20_000) : cur?.hours || 0;
+  const hasHours = body.hours !== undefined && body.hours !== null && body.hours !== '' && typeof body.hours !== 'boolean' && Number.isFinite(Number(body.hours));
+  const hours = hasHours ? clamp(Math.round(Number(body.hours) * 2) / 2, 0, 20_000) : cur?.hours || 0;
   tx(() => {
     q.run(
       `INSERT INTO progress (user_id, game_id, state, hours, updated_at) VALUES (?, ?, ?, ?, ?)
