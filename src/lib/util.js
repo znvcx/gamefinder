@@ -53,3 +53,26 @@ export async function pool(items, limit, fn) {
   await Promise.all(workers);
   return out;
 }
+
+/** Ouvre un flux NDJSON avec keep-alive optionnel et arrêt propre si le client se déconnecte. */
+export function openNdjson(res, { keepAliveMs = 10_000 } = {}) {
+  res.status(200);
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
+  res.flushHeaders();
+  const ac = new AbortController();
+  const send = (obj) => {
+    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
+  };
+  const keepAlive = keepAliveMs > 0 ? setInterval(() => send({ type: 'ping' }), keepAliveMs) : null;
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      if (keepAlive) clearInterval(keepAlive);
+      ac.abort();
+    }
+  });
+  const close = () => {
+    if (keepAlive) clearInterval(keepAlive);
+    if (!res.writableEnded) res.end();
+  };
+  return { send, signal: ac.signal, close };
+}

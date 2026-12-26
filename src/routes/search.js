@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q } from '../db/index.js';
-import { HttpError, cleanText } from '../lib/util.js';
+import { HttpError, cleanText, openNdjson } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { runSearch, publicSearch } from '../reco/pipeline.js';
 import { forAge } from '../services/ages.js';
@@ -27,34 +27,20 @@ router.post('/', async (req, res) => {
   if (mode !== 'more' && prompt.length < minLen) throw new HttpError(400, `Décris ce à quoi tu as envie de jouer (au moins ${minLen} caractères).`);
   if (mode !== 'new' && !parentUuid) throw new HttpError(400, 'Recherche à affiner manquante.');
 
-  res.status(200);
-  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
-  res.flushHeaders();
-  const ac = new AbortController();
-  const send = (obj) => {
-    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
-  };
-  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
-  res.on('close', () => {
-    if (!res.writableFinished) {
-      clearInterval(keepAlive);
-      ac.abort();
-    }
-  });
+  const { send, signal, close } = openNdjson(res);
   try {
     const companions = Array.isArray(req.body.companions) ? req.body.companions : undefined;
-    const id = await runSearch({ user: req.user, prompt, parentUuid, mode, companions, onEvent: send, signal: ac.signal });
+    const id = await runSearch({ user: req.user, prompt, parentUuid, mode, companions, onEvent: send, signal });
     const row = q.one('SELECT * FROM searches WHERE uuid = ?', id);
     send({ type: 'done', search: publicSearch(row, req.user.id), me: mePayload(req.user.id) });
   } catch (err) {
-    if (!err.aborted && !ac.signal.aborted) {
+    if (!err.aborted && !signal.aborted) {
       const status = err.status || 500;
       if (status >= 500 && !err.status) console.error('[recherche]', err);
       send({ type: 'error', status, message: status >= 500 && !err.status ? 'La recherche a échoué. Réessaie dans un instant.' : err.message });
     }
   } finally {
-    clearInterval(keepAlive);
-    if (!res.writableEnded) res.end();
+    close();
   }
 });
 

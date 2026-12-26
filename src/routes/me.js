@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, db, now } from '../db/index.js';
-import { HttpError, cleanText, jsonParse } from '../lib/util.js';
+import { HttpError, cleanText, jsonParse, openNdjson } from '../lib/util.js';
 import { hashPassword, verifyPassword } from '../lib/crypto.js';
 import { destroySession, revokeOtherSessions, rateLimit, createSession, currentSessionHash } from '../lib/auth.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
@@ -235,29 +235,6 @@ router.delete('/targets/:gameId', (req, res) => {
 });
 
 // ---------------------------------------------------------------- import Steam
-
-/** Ouvre un flux NDJSON avec keep-alive et arrêt propre si le client se déconnecte. */
-function openNdjson(res) {
-  res.status(200);
-  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
-  res.flushHeaders();
-  const ac = new AbortController();
-  const send = (obj) => {
-    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
-  };
-  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
-  res.on('close', () => {
-    if (!res.writableFinished) {
-      clearInterval(keepAlive);
-      ac.abort();
-    }
-  });
-  const close = () => {
-    clearInterval(keepAlive);
-    if (!res.writableEnded) res.end();
-  };
-  return { send, signal: ac.signal, close };
-}
 
 router.post('/steam/import', async (req, res) => {
   rateLimit(`steam-import:${req.user.id}`, 4, 3600_000, 'Doucement : réessaie une synchronisation Steam un peu plus tard.');

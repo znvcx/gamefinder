@@ -1,7 +1,7 @@
 // Le catalogue vu par une personne : accueil, fiches, studios, bons plans, bibliothèque, premiers avis.
 import { Router } from 'express';
 import { q, tx } from '../db/index.js';
-import { HttpError, jsonParse, cleanText, pool } from '../lib/util.js';
+import { HttpError, jsonParse, cleanText, pool, openNdjson } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { gameExtras, storeLinks, similarTo, trending, popular, acclaimed, discover, quickSearch, studio } from '../rawg/api.js';
 import { ref, parseRef } from '../rawg/normalize.js';
@@ -45,12 +45,7 @@ router.get('/home', async (req, res) => {
 
 /** Même accueil, en flux : une ligne JSON par morceau, envoyée dès qu'il est prêt. */
 router.get('/home/stream', async (req, res) => {
-  res.status(200);
-  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
-  res.flushHeaders();
-  const send = (obj) => {
-    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
-  };
+  const { send, close } = openNdjson(res, { keepAliveMs: 0 });
   try {
     await buildHome(req.user, send);
     send({ type: 'done' });
@@ -59,7 +54,7 @@ router.get('/home/stream', async (req, res) => {
     if (!err.status) console.error('[accueil]', err);
     send({ type: 'error', status, message: err.status ? err.message : "L'accueil n'a pas pu se charger. Réessaie dans un instant." });
   } finally {
-    if (!res.writableEnded) res.end();
+    close();
   }
 });
 
