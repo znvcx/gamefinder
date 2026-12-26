@@ -160,6 +160,8 @@ export async function flushMail({ at = new Date(), max = PER_RUN } = {}) {
       sent++;
     } catch (err) {
       q.run(`UPDATE mail_outbox SET tries = tries + 1, last_error = ? WHERE id IN (${marks})`, String(err.message).slice(0, 300), ...ids);
+      const reason = err?.status === 429 ? 'limite de débit atteinte (429)' : err?.status === 502 ? 'service indisponible ou refus Mailgun (502)' : err?.status === 400 ? 'configuration ou adresse invalide (400)' : (Number.isInteger(err?.status) ? `erreur HTTP ${err.status}` : 'erreur inattendue');
+      console.error(`[mail] échec d’envoi (#${userId}, ${items.length} alerte${items.length > 1 ? 's' : ''}) : ${reason}`);
       if (err.status === 429 || err.status === 502) break;
     }
   }
