@@ -97,11 +97,12 @@ export function readFile({ text }) {
 }
 
 /** Retrouve chaque jeu sur RAWG et enregistre l'avis. onProgress({ done, total }) au fil de l'eau. */
-export async function runImport(user, entries, onProgress) {
+export async function runImport(user, entries, onProgress, signal = null) {
   let done = 0;
   const missing = [];
   let imported = 0;
   await pool(entries, 4, async (e) => {
+    if (signal?.aborted) return;
     try {
       const id = e.id || (await findGame(e))?.id;
       if (!id) throw new Error('introuvable');

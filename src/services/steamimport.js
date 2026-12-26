@@ -103,13 +103,14 @@ async function matchSteamGame(game) {
  * Importe la bibliothèque Steam d'une personne.
  * Ne remplace JAMAIS une note existante. Enregistre les heures jouées dans `progress`.
  */
-export async function importSteamLibrary(user, input, onProgress = () => {}) {
+export async function importSteamLibrary(user, input, onProgress = () => {}, signal = null) {
   if (!steamImportEnabled()) throw new HttpError(403, 'L’import Steam est désactivé sur cette instance.');
   const key = steamApiKey();
   if (!key) throw new HttpError(400, 'La clé API Steam n’est pas encore configurée par l’administration.');
 
   const resolved = await resolveSteamId(input, key);
   const allGames = await fetchOwnedGames(resolved.steamId, key);
+  signal?.throwIfAborted();
   if (!allGames.length) throw new HttpError(400, PRIVATE_MSG);
 
   const games = allGames.slice(0, importMax());
@@ -120,11 +121,13 @@ export async function importSteamLibrary(user, input, onProgress = () => {}) {
   const notFound = [];
 
   const matched = await pool(games, 3, async (g) => {
+    if (signal?.aborted) return null;
     const rawgId = await matchSteamGame(g);
     if (rawgId) await ensureGame(rawgId).catch(() => {});
     onProgress({ done: ++done, total, current: g.name });
     return { g, rawgId };
   });
+  signal?.throwIfAborted();
 
   tx(() => {
     for (const r of matched) {

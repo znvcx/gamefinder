@@ -236,24 +236,46 @@ router.delete('/targets/:gameId', (req, res) => {
 
 // ---------------------------------------------------------------- import Steam
 
+/** Ouvre un flux NDJSON avec keep-alive et arrêt propre si le client se déconnecte. */
+function openNdjson(res) {
+  res.status(200);
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
+  res.flushHeaders();
+  const ac = new AbortController();
+  const send = (obj) => {
+    if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(obj) + '\n');
+  };
+  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      clearInterval(keepAlive);
+      ac.abort();
+    }
+  });
+  const close = () => {
+    clearInterval(keepAlive);
+    if (!res.writableEnded) res.end();
+  };
+  return { send, signal: ac.signal, close };
+}
+
 router.post('/steam/import', async (req, res) => {
   rateLimit(`steam-import:${req.user.id}`, 4, 3600_000, 'Doucement : réessaie une synchronisation Steam un peu plus tard.');
   const input = String(req.body.steamId || req.body.profile || '').trim();
   if (!input) throw new HttpError(400, 'Indique ton pseudo, ton SteamID64 ou le lien de ton profil Steam.');
-  res.status(200);
-  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
-  res.flushHeaders();
-  const send = (obj) => !res.writableEnded && res.write(JSON.stringify(obj) + '\n');
-  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
+  const { send, signal, close } = openNdjson(res);
   try {
-    const result = await importSteamLibrary(req.user, input, (p) => send({ type: 'progress', ...p }));
+    const result = await importSteamLibrary(req.user, input, (p) => send({ type: 'progress', ...p }), signal);
     send({ type: 'done', ...result, me: mePayload(req.user.id) });
   } catch (err) {
-    if (!err.status) console.error('[steam] import interrompu :', err);
-    send({ type: 'error', message: err.status ? err.message : "La synchronisation Steam s'est arrêtée en cours de route." });
+    if (err !== signal.reason) {
+      if (!err.status) console.error('[steam] import interrompu :', err);
+      if (!signal.aborted) {
+        send({ type: 'error', message: err.status ? err.message : "La synchronisation Steam s'est arrêtée en cours de route." });
+      }
+    }
   } finally {
-    clearInterval(keepAlive);
-    res.end();
+    close();
   }
 });
 
@@ -285,20 +307,19 @@ router.post('/import', async (req, res) => {
   rateLimit(`import:${req.user.id}`, 6, 3600_000, "Beaucoup d'imports en peu de temps : réessaie dans une heure.");
   if (typeof req.body.text !== 'string') throw new HttpError(400, 'Choisis un fichier à importer.');
   const entries = readFile({ text: req.body.text });
-  res.status(200);
-  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store' });
-  res.flushHeaders();
-  const send = (obj) => !res.writableEnded && res.write(JSON.stringify(obj) + '\n');
-  const keepAlive = setInterval(() => send({ type: 'ping' }), 10_000);
+  const { send, signal, close } = openNdjson(res);
   try {
-    const result = await runImport(req.user, entries, (p) => send({ type: 'progress', ...p }));
+    const result = await runImport(req.user, entries, (p) => send({ type: 'progress', ...p }), signal);
     send({ type: 'done', ...result, me: mePayload(req.user.id) });
   } catch (err) {
-    console.error('[import]', err);
-    send({ type: 'error', message: "L'import s'est arrêté en cours de route. Ce qui a été importé est gardé ; tu peux relancer, les doublons sont ignorés." });
+    if (err !== signal.reason) {
+      console.error('[import]', err);
+      if (!signal.aborted) {
+        send({ type: 'error', message: "L'import s'est arrêté en cours de route. Ce qui a été importé est gardé ; tu peux relancer, les doublons sont ignorés." });
+      }
+    }
   } finally {
-    clearInterval(keepAlive);
-    res.end();
+    close();
   }
 });
 
