@@ -1,7 +1,7 @@
 // Référencement : en-tête HTML rendu côté serveur (titre, description, adresse canonique, aperçus de liens,
 // données structurées), robots.txt et plan du site. L'interface reste une application à ancres (#/…) :
 // les seules pages indexables sont l'accueil, « À propos » et les Change Logs, chacune avec sa vraie adresse.
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 import { getSetting } from './settings.js';
@@ -132,12 +132,20 @@ export function robotsTxt(req) {
   ].join('\n');
 }
 
+const CHANGELOG_PATH = path.join(config.publicDir, 'changelog.json');
+let cachedChange = { mtimeMs: -1, size: -1, date: '' };
+
 /** Date de la dernière entrée des Change Logs : la dernière fois que le site a changé. */
 function lastChange() {
   try {
-    const date = JSON.parse(readFileSync(path.join(config.publicDir, 'changelog.json'), 'utf8'))[0]?.date;
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '';
+    const { mtimeMs, size } = statSync(CHANGELOG_PATH);
+    if (mtimeMs === cachedChange.mtimeMs && size === cachedChange.size) return cachedChange.date;
+    const date = JSON.parse(readFileSync(CHANGELOG_PATH, 'utf8'))[0]?.date;
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '';
+    cachedChange = { mtimeMs, size, date: valid };
+    return valid;
   } catch {
+    cachedChange = { mtimeMs: -1, size: -1, date: '' };
     return '';
   }
 }

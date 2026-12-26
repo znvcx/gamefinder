@@ -69,16 +69,27 @@ export async function refreshAlerts(user) {
     q.run('UPDATE users SET alerts_checked_at = ? WHERE id = ?', now(-(EVERY_MS - RETRY_ON_FAILURE_MS)), user.id);
     return;
   }
+  if (!games.length) return;
   const currency = userCurrency(user);
   const [prices, rates] = await Promise.all([
     pricesFor(games.filter((d) => d.platforms.includes(4)), { currency }).catch(() => new Map()),
     getRates().catch(() => null),
   ]);
   tx(() => {
+    const ids = games.map((d) => d.id);
+    const placeholders = ids.map(() => '?').join(',');
+    const prevMap = new Map(
+      q.all(`SELECT game_id, data FROM watch_state WHERE user_id = ? AND game_id IN (${placeholders})`, user.id, ...ids)
+        .map((r) => [r.game_id, jsonParse(r.data, null)])
+    );
+    const targetMap = new Map(
+      q.all(`SELECT game_id, target, currency, only_low, armed FROM price_targets WHERE user_id = ? AND game_id IN (${placeholders})`, user.id, ...ids)
+        .map((r) => [r.game_id, r])
+    );
     for (const d of games) {
       if (!ageAllowed(d, user.max_age)) continue;
       const p = prices.get(d.id);
-      const prev = jsonParse(q.one('SELECT data FROM watch_state WHERE user_id = ? AND game_id = ?', user.id, d.id)?.data, null);
+      const prev = prevMap.get(d.id) ?? null;
       const state = {
         released: !!d.date && d.date <= today(),
         price: p?.price ?? null,
@@ -88,7 +99,7 @@ export async function refreshAlerts(user) {
         currency: p?.currency || currency,
         converted: !!p?.converted,
       };
-      const rawTarget = q.one('SELECT target, currency, only_low, armed FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, d.id);
+      const rawTarget = targetMap.get(d.id);
       const targetInfo = rawTarget
         ? {
             ...rawTarget,
