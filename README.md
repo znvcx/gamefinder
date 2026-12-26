@@ -94,7 +94,7 @@ Derrière un proxy (nginx, Caddy), laisse `HOST=127.0.0.1`, mets `SECURE_COOKIES
 
 ## À savoir
 
-- Les prix viennent de CheapShark : boutiques PC, en dollars. Les prix console et en euros ne sont pas couverts.
+- Les prix viennent de CheapShark (boutiques PC, en dollars, convertis en EUR, CHF ou USD selon la devise choisie) ou d'IsThereAnyDeal (optionnel, avec clé gratuite, pour les prix locaux). Les prix console ne sont pas couverts.
 - Les présentations de RAWG sont en anglais.
 - L'offre gratuite de RAWG est limitée en nombre de requêtes et en usage, et demande un lien vers RAWG sur les pages : il est dans le pied de page. Relis [leurs conditions](https://rawg.io/apidocs) avant une mise en ligne publique.
 
