@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Des vérifications en plus pour que les fiches de jeux restent fiables.",
       "Les notifications d'erreur et les badges de coups de cœur sont désormais plus lisibles.",
       "Un peu de ménage en coulisses pour garder l'application plus fiable, mieux rangée et plus facile à mettre à jour."
     ]
