@@ -151,11 +151,13 @@ export function setDefault(userId, engineUuid) {
 
 export function removeEngine(userId, engineUuid) {
   const row = findOwned(userId, engineUuid);
-  q.run('DELETE FROM ai_engines WHERE id = ?', row.id);
-  if (row.is_default) {
-    const [w, p] = ownerClause(userId);
-    q.run(`UPDATE ai_engines SET is_default = 1 WHERE id = (SELECT id FROM ai_engines WHERE ${w} ORDER BY id LIMIT 1)`, ...p);
-  }
+  const [w, p] = ownerClause(userId);
+  tx(() => {
+    q.run('DELETE FROM ai_engines WHERE id = ?', row.id);
+    if (row.is_default) {
+      q.run(`UPDATE ai_engines SET is_default = 1 WHERE id = (SELECT id FROM ai_engines WHERE ${w} ORDER BY id LIMIT 1)`, ...p);
+    }
+  });
 }
 
 /** Essai réel d'un moteur : une petite question, réponse JSON attendue. */

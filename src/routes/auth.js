@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import { q, uuid, now } from '../db/index.js';
+import { q, uuid, now, tx } from '../db/index.js';
 import { config } from '../config.js';
 import { hashPassword, verifyPassword, needsRehash, safeEqual, sha256, randomToken } from '../lib/crypto.js';
-import { createSession, destroySession, rateLimit, requireAuth } from '../lib/auth.js';
+import { createSession, destroySession, insertSession, rateLimit, requireAuth, setSessionCookie } from '../lib/auth.js';
 import { HttpError, cleanText, jsonParse } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting, instanceKeysForNewAccount } from '../services/settings.js';
@@ -94,10 +94,13 @@ router.post('/guest/convert', requireAuth, (req, res) => {
   if (!req.user.guest) throw new HttpError(400, 'Ce compte n’est pas un compte d’essai.');
   if (getSetting('registrationMode') === 'closed') throw new HttpError(403, 'Les inscriptions sont fermées sur cette instance.');
   const { email, name, password } = validateNewAccount(req);
-  q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0, instance_keys = ? WHERE id = ?', email, name, hashPassword(password), instanceKeysForNewAccount(), req.user.id);
-  // La session d'essai, courte, laisse place à une session normale.
-  q.run('DELETE FROM sessions WHERE user_id = ?', req.user.id);
-  createSession(res, req.user.id);
+  const session = tx(() => {
+    q.run('UPDATE users SET email = ?, name = ?, password_hash = ?, guest = 0, instance_keys = ? WHERE id = ?', email, name, hashPassword(password), instanceKeysForNewAccount(), req.user.id);
+    // La session d'essai, courte, laisse place à une session normale.
+    q.run('DELETE FROM sessions WHERE user_id = ?', req.user.id);
+    return insertSession(req, req.user.id);
+  });
+  setSessionCookie(res, session);
   console.log(`[démo] un invité a créé son compte (#${req.user.id}).`);
   res.json(mePayload(req.user.id));
 });
@@ -133,10 +136,13 @@ router.post('/reset', (req, res) => {
   const r = resetRow(req.body.token);
   if (!r || r.disabled) throw new HttpError(404, "Ce lien n'est plus valable. Demande-en un nouveau à un administrateur.");
   const password = checkNewPassword(req.body.password, r);
-  q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
-  // Lien à usage unique ; les sessions ouvertes avant (peut-être par quelqu'un d'autre) sont fermées.
-  q.run('DELETE FROM reset_tokens WHERE user_id = ?', r.user_id);
-  q.run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
-  createSession(res, r.user_id);
+  const session = tx(() => {
+    q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
+    // Lien à usage unique ; les sessions ouvertes avant (peut-être par quelqu'un d'autre) sont fermées.
+    q.run('DELETE FROM reset_tokens WHERE user_id = ?', r.user_id);
+    q.run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
+    return insertSession(req, r.user_id);
+  });
+  setSessionCookie(res, session);
   res.json(mePayload(r.user_id));
 });

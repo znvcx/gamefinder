@@ -1,5 +1,5 @@
 // Avis d'une personne sur un jeu (joué, note sur 10, à jouer, écarté), partagés par les fiches, l'accueil et l'import.
-import { q, now } from '../db/index.js';
+import { q, now, tx } from '../db/index.js';
 import { HttpError, jsonParse } from '../lib/util.js';
 import { getGame } from '../rawg/api.js';
 import { ref } from '../rawg/normalize.js';
@@ -46,25 +46,27 @@ export function writeMarkSync(user, id, b) {
     next.hidden = b.hidden ? 1 : 0;
     if (next.hidden) next.wishlist = 0;
   }
-  if (!next.played && next.rating == null && !next.wishlist && !next.hidden) {
-    q.run('DELETE FROM marks WHERE user_id = ? AND game_id = ?', user.id, id);
-    q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
-    return null;
-  }
-  if (!next.wishlist) q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
-  q.run(
-    `INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (user_id, game_id) DO UPDATE SET played = excluded.played, rating = excluded.rating, wishlist = excluded.wishlist,
-     hidden = excluded.hidden, updated_at = excluded.updated_at`,
-    user.id,
-    id,
-    next.played,
-    next.rating,
-    next.wishlist,
-    next.hidden,
-    b.at || now()
-  );
-  return markOf(next);
+  return tx(() => {
+    if (!next.played && next.rating == null && !next.wishlist && !next.hidden) {
+      q.run('DELETE FROM marks WHERE user_id = ? AND game_id = ?', user.id, id);
+      q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
+      return null;
+    }
+    if (!next.wishlist) q.run('DELETE FROM price_targets WHERE user_id = ? AND game_id = ?', user.id, id);
+    q.run(
+      `INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, game_id) DO UPDATE SET played = excluded.played, rating = excluded.rating, wishlist = excluded.wishlist,
+       hidden = excluded.hidden, updated_at = excluded.updated_at`,
+      user.id,
+      id,
+      next.played,
+      next.rating,
+      next.wishlist,
+      next.hidden,
+      b.at || now()
+    );
+    return markOf(next);
+  });
 }
 
 /** Applique un avis (rating de 1 à 10, played, wishlist, hidden) et renvoie la marque résultante. */

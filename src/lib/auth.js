@@ -35,14 +35,14 @@ export function deviceLabel(ua = '') {
   return os ? `${browser} · ${os}` : browser;
 }
 
-export function createSession(res, userId, via = 'password', ttlMs = TTL_MS) {
+export function insertSession(req, userId, via = 'password', ttlMs = TTL_MS) {
   const token = randomToken();
   q.run(
     'INSERT INTO sessions (token_hash, user_id, expires_at, device, last_used_at, via) VALUES (?, ?, ?, ?, ?, ?)',
     sha256(token),
     userId,
     now(ttlMs),
-    deviceLabel(res.req?.headers['user-agent']),
+    deviceLabel(req?.headers['user-agent']),
     now(),
     via
   );
@@ -52,7 +52,15 @@ export function createSession(res, userId, via = 'password', ttlMs = TTL_MS) {
     userId,
     userId
   );
-  res.cookie(COOKIE, token, { ...cookieOptions(res.req), maxAge: ttlMs });
+  return { token, maxAge: ttlMs };
+}
+
+export function setSessionCookie(res, { token, maxAge }) {
+  res.cookie(COOKIE, token, { ...cookieOptions(res.req), maxAge });
+}
+
+export function createSession(res, userId, via = 'password', ttlMs = TTL_MS) {
+  setSessionCookie(res, insertSession(res.req, userId, via, ttlMs));
 }
 
 /** Empreinte de la session de la requête (pour la reconnaître dans la liste des appareils). */

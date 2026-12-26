@@ -1,5 +1,5 @@
 // Helpers métier liés aux comptes utilisateurs (profil client, langue, jetons de réinitialisation).
-import { q, now } from '../db/index.js';
+import { q, now, tx } from '../db/index.js';
 import { config } from '../config.js';
 import { sha256, randomToken } from '../lib/crypto.js';
 import { jsonParse } from '../lib/util.js';
@@ -71,7 +71,10 @@ const RESET_TTL = 48 * 3600_000;
 /** Crée un lien de réinitialisation (valable 48 h) ; les liens précédents de la personne sont annulés. */
 export function createResetToken(userId) {
   const token = randomToken(24);
-  q.run('DELETE FROM reset_tokens WHERE user_id = ?', userId);
-  q.run('INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, now(RESET_TTL));
-  return { token, path: `#/nouveau-mot-de-passe/${token}`, expiresAt: now(RESET_TTL) };
+  const expiresAt = now(RESET_TTL);
+  tx(() => {
+    q.run('DELETE FROM reset_tokens WHERE user_id = ?', userId);
+    q.run('INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expiresAt);
+  });
+  return { token, path: `#/nouveau-mot-de-passe/${token}`, expiresAt };
 }

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Tes actions sur ton compte, tes avis et tes réglages restent cohérents même en cas d'interruption.",
       "Un peu de ménage en coulisses pour tes flux d'informations en direct.",
       "Des vérifications en plus pour que les fiches de jeux restent fiables.",
       "Les notifications d'erreur et les badges de coups de cœur sont désormais plus lisibles.",
