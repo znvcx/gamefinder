@@ -714,7 +714,7 @@ dialog.pop::backdrop { background: rgba(4, 6, 14, 0.7); backdrop-filter: blur(3p
 .toasts { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 100; display: grid; gap: 0.5rem; width: min(560px, 92vw); }
 .toast { display: flex; align-items: center; gap: 1rem; padding: 0.8rem 1rem 0.8rem 1.15rem; border-radius: 14px; background: var(--silver-hi); color: var(--night); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); font-size: var(--t-sm); animation: toast-in 0.3s var(--ease); transition: opacity 0.35s, transform 0.35s; }
 .toast span { flex: 1; }
-.toast-error { background: var(--love); color: #fff; }
+.toast-error { background: var(--love); color: #240611; }
 .toast-ok { background: var(--ok); color: #0d2018; }
 .toast.out { opacity: 0; transform: translateY(8px); }
 .toast-action { border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
@@ -796,7 +796,7 @@ dialog.pop::backdrop { background: rgba(4, 6, 14, 0.7); backdrop-filter: blur(3p
 .wl-badge { position: absolute; top: 0.5rem; right: 0.5rem; display: none; place-items: center; min-width: 2.1rem; height: 2.1rem; padding: 0 0.35rem; border-radius: 999px; background: var(--lamp); color: #2a0f06; font: 600 1.45rem / 1 var(--display); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
 .wl-badge .i { width: 1.15rem; height: 1.15rem; }
 .wl-tile[data-r] .wl-badge { display: grid; }
-.wl-tile[data-r='9'] .wl-badge, .wl-tile[data-r='10'] .wl-badge { background: var(--love); color: #fff; }
+.wl-tile[data-r='9'] .wl-badge, .wl-tile[data-r='10'] .wl-badge { background: var(--love); color: #240611; }
 .wl-tile[data-r='1'] .wl-badge, .wl-tile[data-r='2'] .wl-badge, .wl-tile[data-r='3'] .wl-badge, .wl-tile[data-r='4'] .wl-badge, .wl-tile[data-r='5'] .wl-badge { background: var(--silver); color: var(--night); }
 .wl-tile.pop .wl-badge { animation: wl-pop 0.3s var(--ease); }
 @keyframes wl-pop { from { transform: scale(0.4); } 60% { transform: scale(1.2); } }
@@ -1493,10 +1493,10 @@ button.pref[data-state='like']:hover { color: #2a0f06; border-color: var(--silve
 
 .mark-rate b { font: 600 1.35rem / 1 var(--display); }
 .mark-rate.on { background: var(--lamp); border-color: var(--lamp); color: #2a0f06; }
-.mark-rate.on[data-band='loved'] { background: var(--love); border-color: var(--love); color: #fff; }
+.mark-rate.on[data-band='loved'] { background: var(--love); border-color: var(--love); color: #240611; }
 .mark-rate.on[data-band='mixed'], .mark-rate.on[data-band='disliked'] { background: var(--velvet-2); border-color: var(--mist); color: var(--silver-hi); }
 .badge-score { width: auto; min-width: 24px; padding: 0 0.4em; border-radius: 999px; font: 600 1.05rem / 1 var(--display); color: #2a0f06; background: var(--lamp); }
-.badge-score[data-band='loved'] { background: var(--love); color: #fff; }
+.badge-score[data-band='loved'] { background: var(--love); color: #240611; }
 .badge-score[data-band='mixed'], .badge-score[data-band='disliked'] { background: rgba(13, 19, 38, 0.82); color: var(--silver-hi); }
 
 .rate-pop { position: fixed; z-index: 80; width: min(22rem, calc(100vw - 16px)); padding: 0.9rem 1rem 0.75rem; border-radius: 18px; border: 1px solid var(--line-2); background: var(--night-2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: pop-in 0.16s var(--ease); }
