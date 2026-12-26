@@ -125,8 +125,14 @@ export async function pricesFor(games, { currency = null } = {}) {
         const rates = await getRates();
         return new Map([...itadOut].map(([id, p]) => [id, convertPriceObj(p, currency, rates)]));
       }
-    } catch {
-      // Repli automatique sur CheapShark si IsThereAnyDeal échoue.
+    } catch (err) {
+      // Repli automatique sur CheapShark si IsThereAnyDeal échoue (sans jamais journaliser l'URL ni la clé).
+      const reason = /^ITAD \d{3}$/.test(err?.message || '')
+        ? err.message
+        : err?.name === 'TimeoutError'
+          ? 'délai dépassé'
+          : err?.code || 'erreur réseau';
+      console.warn(`[prix] IsThereAnyDeal indisponible (${reason}), repli sur CheapShark.`);
     }
   }
   const ids = await pool(games, 4, sharkId);
