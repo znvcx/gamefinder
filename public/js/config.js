@@ -1,48 +1,9 @@
 // Application à chaud de la configuration publique côté client (sans rechargement ni recompilation).
-// Contient les valeurs de secours par défaut si la configuration distante est absente.
+// Les valeurs par défaut proviennent directement de src/services/config-schema.js via /js/config-defaults.js.
 import { state } from './state.js';
+import { CLIENT_DEFAULTS } from './config-defaults.js';
 
-export const CLIENT_DEFAULTS = {
-  instanceName: 'GameFinder',
-  'theme.accentColor': '#ff8360',
-  'theme.accentDeepColor': '#e2603c',
-  'theme.backgroundColor': '#131b33',
-  'theme.ambientOpacity': 0.34,
-  'theme.posterWidth': 232,
-  'theme.reducedMotion': false,
-  'content.tagline': 'Dis ce que tu aimes, on trouve le prochain.',
-  'content.homeTitleSuffix': 'à quoi on joue ?',
-  'content.searchPlaceholder': 'Un jeu d’exploration calme, avec une belle histoire, à finir en une dizaine d’heures…',
-  'content.footerNotice': '',
-  'content.shareFooter': 'Trouvé avec GameFinder',
-  'content.moodSuggestions': [],
-  registrationMode: 'open',
-  userKeys: true,
-  'features.enablePlay': true,
-  'features.enablePrices': true,
-  'features.enableAmbientArt': true,
-  'features.enableFooterLinks': true,
-  'features.enableUpcoming': true,
-  'features.enableSteamInfo': true,
-  'features.enableSteamImport': true,
-  'features.enableShareImages': true,
-  'features.shareShowNameByDefault': false,
-  defaultLanguage: 'fr-FR',
-  'prices.currency': 'EUR',
-  'prices.provider': 'cheapshark',
-  'behavior.minPromptLength': 2,
-  'behavior.maxPromptLength': 600,
-  'behavior.upcomingWindowDays': 180,
-  'behavior.showRejected': true,
-  'behavior.requireOnboarding': false,
-  'behavior.profileNudgeThreshold': 5,
-  'behavior.maintenanceMode': false,
-  'behavior.demoMode': false,
-  'behavior.maintenanceMessage': 'Une maintenance est en cours. Quelques fonctionnalités peuvent être ralenties.',
-  'integrations.repoUrl': 'https://github.com/znvcx/gamefinder',
-  'integrations.supportUrl': '',
-  'performance.quickSearchDebounce': 220,
-};
+export { CLIENT_DEFAULTS };
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const SAFE_URL_RE = /^https?:\/\//i;

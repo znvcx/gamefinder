@@ -4,11 +4,10 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { q, tx, validateBackup } from '../db/index.js';
-import { HttpError, cleanText, clamp } from '../lib/util.js';
+import { HttpError, cleanText } from '../lib/util.js';
 import { rateLimit } from '../lib/auth.js';
 import { verifyPassword } from '../lib/crypto.js';
 import {
-  allSettings,
   setRawgKey,
   rawgStatus,
   adminConfigPayload,
@@ -19,12 +18,11 @@ import {
   exportConfig,
   importConfig,
   publicConfig,
-  getConfigVersion,
 } from '../services/settings.js';
 import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, instanceSpendThisMonth } from '../services/engines.js';
 import { testKey, rawgCalls } from '../rawg/client.js';
 import { config } from '../config.js';
-import { validLanguage, createResetToken } from './auth.js';
+import { createResetToken } from '../services/users.js';
 import { AGE_CHOICES } from '../services/ages.js';
 import { sendMail, mailSettings } from '../services/mail.js';
 
@@ -39,7 +37,6 @@ router.get('/', (_req, res) => {
     `SELECT date(created_at) AS day, COUNT(*) AS searches FROM searches WHERE created_at >= date('now', '-29 days') GROUP BY day ORDER BY day`
   );
   res.json({
-    settings: allSettings(),
     rawg: rawgStatus(),
     engines: listEngines(null).map(publicEngine),
     stats: {
@@ -58,24 +55,6 @@ router.get('/', (_req, res) => {
   });
 });
 
-router.patch('/settings', (req, res) => {
-  const b = req.body;
-  const patch = {};
-  if (b.instanceName !== undefined) patch.instanceName = cleanText(b.instanceName, 40) || 'GameFinder';
-  if (b.allowRegistration !== undefined) patch.registrationMode = b.allowRegistration ? 'open' : 'closed';
-  if (b.registrationMode !== undefined) patch.registrationMode = b.registrationMode;
-  if (b.userKeys !== undefined) patch.userKeys = !!b.userKeys;
-  if (b.dailyQuota !== undefined) patch.dailyQuota = clamp(Math.round(Number(b.dailyQuota) || 0), 0, 10_000);
-  if (b.monthlyBudget !== undefined) patch.monthlyBudget = clamp(Number(b.monthlyBudget) || 0, 0, 100_000);
-  if (b.defaultLanguage !== undefined) {
-    const l = validLanguage(b.defaultLanguage);
-    if (!l) throw new HttpError(400, 'Langue invalide.');
-    patch.defaultLanguage = l;
-  }
-  updateSettings(patch, req.user.id, { action: 'update', summary: 'Mise à jour des réglages' });
-  res.json({ settings: allSettings(), configVersion: getConfigVersion(), publicConfig: publicConfig() });
-});
-
 // ---------------------------------------------------------------- panneau de configuration dynamique
 
 router.get('/config', (_req, res) => {
@@ -92,7 +71,6 @@ router.patch('/config', (req, res) => {
     ...result,
     audit: listAudit(30),
     publicConfig: publicConfig(),
-    settings: allSettings(),
   });
 });
 
@@ -103,7 +81,6 @@ router.post('/config/reset', (req, res) => {
     ...result,
     audit: listAudit(30),
     publicConfig: publicConfig(),
-    settings: allSettings(),
   });
 });
 
@@ -117,7 +94,6 @@ router.post('/config/rollback/:id', (req, res) => {
     ...result,
     audit: listAudit(30),
     publicConfig: publicConfig(),
-    settings: allSettings(),
   });
 });
 
@@ -141,7 +117,6 @@ router.post('/config/import', (req, res) => {
     ...result,
     audit: listAudit(30),
     publicConfig: publicConfig(),
-    settings: allSettings(),
   });
 });
 

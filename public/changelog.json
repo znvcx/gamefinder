@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-26",
+    "changes": [
+      "Un peu de ménage en coulisses pour garder l'application plus fiable, mieux rangée et plus facile à mettre à jour."
+    ]
+  },
+  {
     "version": "0.1.9",
     "date": "2026-12-25",
     "changes": [

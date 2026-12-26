@@ -188,6 +188,7 @@ export async function refreshDue(refresh, { limit = 5 } = {}) {
 }
 
 let timer = null;
+let startTimer = null;
 /** Passage toutes les minutes : nouveautés (refresh) puis envois. À lancer une fois, au démarrage du serveur. */
 export function startMailScheduler({ refresh = null } = {}) {
   if (timer) return;
@@ -206,7 +207,22 @@ export function startMailScheduler({ refresh = null } = {}) {
   };
   timer = setInterval(tick, 60_000);
   timer.unref();
-  setTimeout(tick, 20_000).unref();
+  startTimer = setTimeout(() => {
+    startTimer = null;
+    tick();
+  }, 20_000);
+  startTimer.unref();
+}
+
+export function stopMailScheduler() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+  if (startTimer) {
+    clearTimeout(startTimer);
+    startTimer = null;
+  }
 }
 
 // ---------------------------------------------------------------- routes

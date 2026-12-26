@@ -939,7 +939,6 @@ export const CONFIG_SCHEMA = [
 ];
 
 export const SCHEMA_MAP = new Map(CONFIG_SCHEMA.map((d) => [d.key, d]));
-export const LEGACY_KEYS = ['instanceName', 'registrationMode', 'dailyQuota', 'userKeys', 'defaultLanguage', 'monthlyBudget'];
 export const REDACTED_MARKER = '__REDACTED__';
 
 /** Ancien réglage « allowRegistration » (oui ou non) : encore présent dans les exports et l'historique d'avant les trois modes. */

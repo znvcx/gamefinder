@@ -7,7 +7,7 @@ if (!email) {
   process.exit(1);
 }
 const { q } = await import('../src/db/index.js');
-const { createResetToken } = await import('../src/routes/auth.js');
+const { createResetToken } = await import('../src/services/users.js');
 const user = q.one('SELECT id, email FROM users WHERE email = ?', email.toLowerCase());
 if (!user) {
   console.error(`Aucun compte avec l'adresse ${email}.`);

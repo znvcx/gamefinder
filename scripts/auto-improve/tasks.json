@@ -80,18 +80,46 @@
     "focus": "Vérifie que les erreurs critiques sont journalisées avec un contexte utile (sans fuite de secrets), que les appels réseau ou processus externes ont des délais d'attente et des messages d'erreur actionnables."
   },
   {
+    "id": "reco-llm",
+    "area": "recommandation",
+    "title": "Moteur de recommandation et appels LLM",
+    "scope": "fix",
+    "focus": "Vérifie le pipeline de recommandation (src/reco/*) et les clients LLM (src/llm/*) : parsing robuste des réponses JSON, gestion des erreurs et timeouts, respect des limites/âges/plateformes, cohérence du scoring, de l'intention et du profil de goût."
+  },
+  {
+    "id": "integrations-externes",
+    "area": "intégrations",
+    "title": "Clients RAWG, prix, Steam et e-mails",
+    "scope": "fix",
+    "focus": "Vérifie les intégrations externes (src/rawg/*, src/services/prices.js, src/services/currency.js, src/services/steamimport.js, src/services/steaminfo.js, src/services/mail.js, src/services/mail-notify.js) : délais d'attente, caches, reprise sur erreur, encodage et absence de fuite de secrets."
+  },
+  {
+    "id": "demo-quotas",
+    "area": "démo",
+    "title": "Mode démonstration et quotas invités",
+    "scope": "fix",
+    "focus": "Vérifie le mode démonstration (src/services/demo.js, public/js/demo.js) : restrictions des comptes invités, compteurs journaliers, purge automatique, et respect des plafonds et quotas IA."
+  },
+  {
+    "id": "config-seo-pwa",
+    "area": "configuration",
+    "title": "Configuration dynamique, SEO et PWA",
+    "scope": "fix",
+    "focus": "Vérifie la cohérence du panneau de configuration dynamique (src/services/config-schema.js, public/js/config.js, public/js/views/admin-config.js), du référencement (src/services/seo.js) et du Service Worker (public/sw.js) : synchronisation des vues dans SHELL, valeurs par défaut, masquage des secrets et balises méta."
+  },
+  {
     "id": "ci-deploiement",
     "area": "opérations",
     "title": "CI/CD, conteneur et déploiement",
     "scope": "report",
-    "focus": "Vérifie les workflows GitHub Actions (.github/workflows/*) et fichiers de build/déploiement (Dockerfile, scripts) : repère étapes manquantes, versions obsolètes, secrets exposés ou risques de déploiement."
+    "focus": "Vérifie les workflows GitHub Actions (.github/workflows/*) et fichiers de build/déploiement (Dockerfile, compose.example.yaml, .dockerignore, scripts/*.mjs) : repère étapes manquantes, versions obsolètes, secrets exposés ou risques de déploiement."
   },
   {
     "id": "docs",
     "area": "documentation",
     "title": "Documentation à jour",
     "scope": "fix",
-    "focus": "Compare le README et les commentaires importants au code réel : commandes d'installation, variables d'environnement, scripts, comportements décrits. Corrige ce qui est faux ou obsolète."
+    "focus": "Compare README.md, docs/ARCHITECTURE.md, CLAUDE.md, CONTRIBUTING.md, SECURITY.md et les commentaires importants au code réel : commandes d'installation, variables d'environnement, scripts, comportements décrits. Corrige ce qui est faux ou obsolète."
   },
   {
     "id": "audit-architecture",

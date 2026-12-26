@@ -6,7 +6,7 @@ import { destroySession, revokeOtherSessions, rateLimit, createSession, currentS
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, canUseOwnKeys } from '../services/engines.js';
 import { PROVIDERS } from '../llm/index.js';
-import { mePayload, validLanguage } from './auth.js';
+import { mePayload, validLanguage } from '../services/users.js';
 import { readFile, runImport } from '../services/import.js';
 import { sanitizeLimits } from '../services/limits.js';
 import { sanitizePlatforms, ensureGame, storedGame } from '../services/marks.js';

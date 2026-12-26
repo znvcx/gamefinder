@@ -34,10 +34,20 @@ export function purgeGuests() {
   return r.changes;
 }
 
+let cleanupTimer = null;
+
 /** Nettoyage au démarrage puis tous les quarts d'heure (même si le mode démo a été coupé entre-temps). */
 export function startGuestCleanup() {
+  if (cleanupTimer) return;
   purgeGuests();
-  setInterval(purgeGuests, 15 * 60_000).unref();
+  cleanupTimer = setInterval(purgeGuests, 15 * 60_000);
+  cleanupTimer.unref();
+}
+
+export function stopGuestCleanup() {
+  if (!cleanupTimer) return;
+  clearInterval(cleanupTimer);
+  cleanupTimer = null;
 }
 
 /** Ce qu'un invité ne peut pas faire : un message qui l'invite à créer son compte. */

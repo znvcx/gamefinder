@@ -24,6 +24,6 @@ Si rien n'est en attente, `--release` crée lui-même l'entrée « Un peu de mé
 À chaque ajout de nouvelle fonctionnalité ou de comportement paramétrable (seuil, limite, délai, texte affiché, option visuelle, activation/désactivation d'un module, URL d'intégration, secret, etc.), **l'ajouter au panneau de configuration dynamique** :
 
 - Déclarer le paramètre dans `src/services/config-schema.js` (domaine, type, libellé clair en français, description, valeur par défaut, contraintes de validation, `public` / `secret`).
-- Lire sa valeur via `getSetting(key)` côté serveur et `cfg(key)` côté client (avec valeur par défaut en fallback dans `public/js/config.js` si `public: true`).
+- Lire sa valeur via `getSetting(key)` côté serveur et `cfg(key)` côté client (les valeurs par défaut publiques sont servies automatiquement depuis le schéma via `/js/config-defaults.js`).
 - Ne jamais exposer de secret en clair (`secret: true` : chiffré en base, masqué dans les réponses, l'audit et l'export JSON).
 - L'interface d'administration (`public/js/views/admin-config.js`) génère automatiquement le contrôle adapté depuis le schéma.

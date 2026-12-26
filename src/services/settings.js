@@ -8,7 +8,6 @@ import {
   CONFIG_DOMAINS,
   CONFIG_SCHEMA,
   SCHEMA_MAP,
-  LEGACY_KEYS,
   REDACTED_MARKER,
   validateSettingValue,
   modernizePatch,
@@ -93,8 +92,14 @@ export function setSetting(name, value) {
 /** Droit d'un nouveau compte aux moteurs IA de l'instance, selon le mode d'inscription (1 ou 0). */
 export const instanceKeysForNewAccount = () => (getSetting('registrationMode') === 'own_keys' ? 0 : 1);
 
-/** Compatibilité : renvoie les réglages historiques attendus par l'ancienne API /admin. */
-export const allSettings = () => Object.fromEntries(LEGACY_KEYS.map((k) => [k, getSetting(k)]));
+/** Valeurs par défaut des paramètres publics, exposées directement au client depuis le schéma. */
+export function publicDefaults() {
+  const out = {};
+  for (const def of CONFIG_SCHEMA) {
+    if (def.public && !def.secret) out[def.key] = def.default;
+  }
+  return out;
+}
 
 /** Renvoie toutes les valeurs (secrets masqués sous forme { configured, hint }). */
 export function fullConfigValues() {

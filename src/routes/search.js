@@ -6,7 +6,7 @@ import { runSearch, publicSearch } from '../reco/pipeline.js';
 import { forAge } from '../services/ages.js';
 import { marksMap } from '../services/marks.js';
 import { getSetting } from '../services/settings.js';
-import { mePayload } from './auth.js';
+import { mePayload } from '../services/users.js';
 
 export const router = Router();
 

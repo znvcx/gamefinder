@@ -56,8 +56,20 @@ export function limiter(max) {
   };
 }
 
-// Purge horaire des entrées expirées depuis plus d'une semaine (elles servent encore de secours entre-temps).
-setInterval(() => {
-  q.run('DELETE FROM cache WHERE expires_at < ?', Date.now() - 7 * 86_400_000);
-  for (const [k, until] of truces) if (until <= Date.now()) truces.delete(k);
-}, 3600_000).unref();
+let cleanupTimer = null;
+
+/** Purge horaire des entrées expirées depuis plus d'une semaine (elles servent encore de secours entre-temps). */
+export function startCacheCleanup() {
+  if (cleanupTimer) return;
+  cleanupTimer = setInterval(() => {
+    q.run('DELETE FROM cache WHERE expires_at < ?', Date.now() - 7 * 86_400_000);
+    for (const [k, until] of truces) if (until <= Date.now()) truces.delete(k);
+  }, 3600_000);
+  cleanupTimer.unref();
+}
+
+export function stopCacheCleanup() {
+  if (!cleanupTimer) return;
+  clearInterval(cleanupTimer);
+  cleanupTimer = null;
+}

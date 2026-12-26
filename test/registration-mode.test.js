@@ -26,7 +26,7 @@ const signup = (c, name) => c('POST', '/auth/register', { name, email: `${name}@
 const engine = (model) => ({ provider: 'openai_compatible', model, baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'cle-de-test-123456' });
 const admin = client();
 const ai = async (c) => (await c('GET', '/auth/me')).data.ai;
-const mode = async (registrationMode) => assert.equal((await admin('PATCH', '/admin/settings', { registrationMode })).status, 200);
+const mode = async (registrationMode) => assert.equal((await admin('PATCH', '/admin/config', { registrationMode })).status, 200);
 const userId = async (name) => (await admin('GET', '/admin/users')).data.users.find((u) => u.name === name).id;
 
 before(async () => {
@@ -74,7 +74,7 @@ test('un ancien export de configuration reste importable', async () => {
   const r = await admin('POST', '/admin/config/import', { payload: { values: { allowRegistration: true } }, values: { allowRegistration: true } });
   assert.equal(r.status, 200);
   assert.equal((await client()('GET', '/about')).data.config.registrationMode, 'open');
-  assert.equal((await admin('PATCH', '/admin/settings', { registrationMode: 'autre' })).status, 400);
+  assert.equal((await admin('PATCH', '/admin/config', { registrationMode: 'autre' })).status, 400);
 });
 
 test("ouvertes : un nouveau compte utilise les clés de l'instance, puis l'administration les lui retire", async () => {
@@ -99,11 +99,11 @@ test('clé personnelle obligatoire : inscription possible, IA avec sa propre cl�
   assert.deepEqual([(await ai(c)).available, (await ai(c)).reason], [false, 'own_key']);
 
   // Même si les clés personnelles sont coupées pour les autres, ce compte doit pouvoir brancher la sienne.
-  await admin('PATCH', '/admin/settings', { userKeys: false });
+  await admin('PATCH', '/admin/config', { userKeys: false });
   const own = await c('POST', '/me/engines', engine('perso'));
   assert.equal(own.status, 201);
   assert.deepEqual([(await ai(c)).available, (await ai(c)).own], [true, true]);
-  await admin('PATCH', '/admin/settings', { userKeys: true });
+  await admin('PATCH', '/admin/config', { userKeys: true });
 
   // Le droit aux clés de l'instance ne change rien tant que la personne a sa clé : la sienne prime.
   await admin('PATCH', `/admin/users/${await userId('perso')}`, { instanceKeys: true });

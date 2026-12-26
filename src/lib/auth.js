@@ -198,9 +198,22 @@ export function rateLimit(key, max = 10, windowMs = 15 * 60_000, message = 'Trop
   entry.count += 1;
   if (entry.count > max) throw new HttpError(429, message);
 }
-setInterval(() => {
-  const t = Date.now();
-  for (const [k, e] of attempts) if (t > e.until) attempts.delete(k);
-  q.run('DELETE FROM sessions WHERE expires_at <= ?', now());
-  q.run('DELETE FROM reset_tokens WHERE expires_at <= ?', now());
-}, 10 * 60_000).unref();
+let cleanupTimer = null;
+
+/** Lance la purge périodique des tentatives de rate-limit, sessions et jetons expirés. */
+export function startAuthCleanup() {
+  if (cleanupTimer) return;
+  cleanupTimer = setInterval(() => {
+    const t = Date.now();
+    for (const [k, e] of attempts) if (t > e.until) attempts.delete(k);
+    q.run('DELETE FROM sessions WHERE expires_at <= ?', now());
+    q.run('DELETE FROM reset_tokens WHERE expires_at <= ?', now());
+  }, 10 * 60_000);
+  cleanupTimer.unref();
+}
+
+export function stopAuthCleanup() {
+  if (!cleanupTimer) return;
+  clearInterval(cleanupTimer);
+  cleanupTimer = null;
+}

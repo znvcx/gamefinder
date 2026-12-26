@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import express from 'express';
 import { config, imageOrigin } from './config.js';
 import { db, q } from './db/index.js';
-import { loadUser, requireAuth, requireAdmin, requireHeader } from './lib/auth.js';
-import { router as authRoutes, adminExists } from './routes/auth.js';
+import { loadUser, requireAuth, requireAdmin, requireHeader, startAuthCleanup, stopAuthCleanup } from './lib/auth.js';
+import { startCacheCleanup, stopCacheCleanup } from './lib/cached.js';
+import { router as authRoutes } from './routes/auth.js';
+import { adminExists } from './services/users.js';
 import { router as catalogRoutes } from './routes/catalog.js';
 import { router as searchRoutes } from './routes/search.js';
 import { router as meRoutes } from './routes/me.js';
@@ -12,12 +14,12 @@ import { router as adminRoutes } from './routes/admin.js';
 import { router as listRoutes } from './routes/lists.js';
 import { router as shareRoutes, publicRouter as sharedRoutes, sharePreviewHandler } from './routes/shares.js';
 import { router as playRoutes } from './routes/play.js';
-import { getSetting, rawgStatus, publicConfig, getConfigVersion } from './services/settings.js';
+import { getSetting, rawgStatus, publicConfig, publicDefaults, getConfigVersion } from './services/settings.js';
 import { trending } from './rawg/api.js';
-import { mailPublicRouter, mailMeRouter, startMailScheduler } from './services/mail-notify.js';
+import { mailPublicRouter, mailMeRouter, startMailScheduler, stopMailScheduler } from './services/mail-notify.js';
 import { refreshAlerts } from './services/alerts.js';
 import { PAGES, renderShell, robotsTxt, sitemapXml, indexingAllowed } from './services/seo.js';
-import { demoEnabled, denyGuests, startGuestCleanup } from './services/demo.js';
+import { demoEnabled, denyGuests, startGuestCleanup, stopGuestCleanup } from './services/demo.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -168,6 +170,13 @@ for (const pagePath of Object.keys(PAGES))
     sendShell(req, res, pagePath);
   });
 
+app.get('/js/config-defaults.js', (_req, res) => {
+  res
+    .type('application/javascript; charset=utf-8')
+    .set('Cache-Control', 'no-cache')
+    .send(`// Généré depuis src/services/config-schema.js.\nexport const CLIENT_DEFAULTS = ${JSON.stringify(publicDefaults(), null, 2)};\n`);
+});
+
 app.use(
   express.static(config.publicDir, {
     index: false,
@@ -187,6 +196,9 @@ const server = app.listen(config.port, config.host, () => {
   if (!adminExists()) console.log(config.setupCode ? "  Crée le premier compte avec le code d'installation pour devenir administrateur." : '  Le premier compte créé deviendra administrateur.');
 });
 
+// Tâches périodiques en arrière-plan (arrêtées proprement lors de shutdown()).
+startAuthCleanup();
+startCacheCleanup();
 // Envois d'e-mails et recherche des alertes en arrière-plan (seulement pour qui a demandé les e-mails).
 startMailScheduler({ refresh: refreshAlerts });
 // Comptes invités de la démonstration arrivés au bout de leur durée de vie.
@@ -197,6 +209,10 @@ function shutdown(signal, code = 0) {
   if (stopping) return;
   stopping = true;
   console.log(`[serveur] ${signal} reçu : arrêt.`);
+  stopAuthCleanup();
+  stopCacheCleanup();
+  stopMailScheduler();
+  stopGuestCleanup();
   server.close();
   setTimeout(() => {
     db.close();

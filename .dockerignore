@@ -3,6 +3,11 @@ node_modules
 data
 data-mock
 .env
+.env.*
+!.env.example
 .secret
+.secret.*
+*.db
+*.sqlite*
 *.log
 .auto-improve
