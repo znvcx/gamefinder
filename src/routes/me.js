@@ -121,7 +121,18 @@ router.post('/link', (req, res) => {
       me.id
     );
     if (q.one('SELECT 1 FROM ai_engines WHERE user_id = ?', target.id)) q.run('UPDATE ai_engines SET is_default = 0 WHERE user_id = ?', me.id);
-    for (const table of ['progress', 'alerts']) q.run(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
+    for (const table of ['progress', 'alerts', 'watch_state']) q.run(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
+    // Prix cibles : gardés seulement pour les jeux qui restent en liste d'envies après fusion des avis.
+    q.run(
+      `INSERT OR IGNORE INTO price_targets (user_id, game_id, target, currency, only_low, armed, created_at)
+       SELECT ?, pt.game_id, pt.target, pt.currency, pt.only_low, pt.armed, pt.created_at
+       FROM price_targets pt
+       JOIN marks m ON m.user_id = ? AND m.game_id = pt.game_id AND m.wishlist = 1
+       WHERE pt.user_id = ?`,
+      target.id,
+      target.id,
+      me.id
+    );
     q.run('UPDATE OR IGNORE recos SET from_id = ? WHERE from_id = ?', target.id, me.id);
     q.run('UPDATE OR IGNORE recos SET to_id = ? WHERE to_id = ?', target.id, me.id);
     for (const table of ['lists', 'searches', 'ai_engines', 'usage']) q.run(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
