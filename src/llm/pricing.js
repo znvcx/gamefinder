@@ -122,9 +122,14 @@ export async function learnPrices(provider, models) {
   if (changed) save();
 }
 const save = () => {
+  const tmp = `${file}.tmp`;
   try {
-    fs.writeFileSync(file, JSON.stringify(book));
+    fs.writeFileSync(tmp, JSON.stringify(book));
+    fs.renameSync(tmp, file);
   } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {}
     console.warn(`[tarifs] Non enregistrés : ${err.message}`);
   }
 };

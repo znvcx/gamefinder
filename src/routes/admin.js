@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { guestsToday } from '../services/demo.js';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { q, tx, validateBackup } from '../db/index.js';
@@ -341,7 +342,7 @@ router.post('/restore', express.raw({ type: 'application/octet-stream', limit: '
   if (!Buffer.isBuffer(body) || body.length < 512 || body.subarray(0, 16).toString('latin1') !== 'SQLite format 3\u0000') {
     throw new HttpError(400, "Ce fichier n'est pas une sauvegarde de GameFinder (base SQLite attendue).");
   }
-  const upload = path.join(config.dataDir, 'restore-upload.db');
+  const upload = path.join(config.dataDir, `restore-upload-${process.pid}-${Date.now()}-${crypto.randomUUID()}.db`);
   fs.writeFileSync(upload, body, { mode: 0o600 });
   let check;
   try {
