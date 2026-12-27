@@ -106,6 +106,7 @@ Derrière un proxy (nginx, Caddy), laisse `HOST=127.0.0.1`, mets `SECURE_COOKIES
 | `BASE_PATH` | Sous-dossier public derrière le proxy (ex. `/gamefinder`). |
 | `DATA_DIR` | Dossier de la base SQLite. |
 | `APP_SECRET` | Secret de chiffrement des clés (64 caractères hexadécimaux). Sinon généré dans `.secret`. |
+| `SECRET_FILE` | Emplacement du fichier de secret généré quand `APP_SECRET` est absent (défaut `.secret` ; `/data/.secret` dans Docker). |
 | `SETUP_CODE` | Code à saisir pour devenir administrateur en créant le premier compte. |
 | `RAWG_API_KEY` | Clé RAWG fixée par l'environnement (sinon, saisie dans l'administration). |
 | `SECURE_COOKIES` | `true` en HTTPS. |

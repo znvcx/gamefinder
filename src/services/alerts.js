@@ -1,5 +1,6 @@
 // Alertes dans l'application : sortie d'un jeu attendu, baisse de prix.
-// Elles sont calculées à la visite, au plus toutes les six heures, en comparant avec le dernier état connu.
+// Elles sont calculées à la visite (et en arrière-plan pour les abonnés aux e-mails), au plus toutes les six heures,
+// en comparant avec le dernier état connu.
 import { q, now, tx } from '../db/index.js';
 import { jsonParse, pool } from '../lib/util.js';
 import { getGame } from '../rawg/api.js';
