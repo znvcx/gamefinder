@@ -131,6 +131,11 @@ test('nettoyage : les invités inactifs ou sans session disparaissent avec leurs
 
   // Sans IA pour les invités : aucun moteur, quel que soit le reste.
   assert.equal(enginesFor({ id: fresh, guest: 1, role: 'user' }).reason, 'demo');
+  // Même si l'IA invité est activée avec un quota à 0, le motif reste 'demo' (pas 'quota' sans limite affichable).
+  const { setSetting } = await import('../src/services/settings.js');
+  setSetting('demo.allowAi', true);
+  setSetting('demo.guestQuota', 0);
+  assert.equal(enginesFor({ id: fresh, guest: 1, role: 'user' }).reason, 'demo');
   try {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   } catch {}
