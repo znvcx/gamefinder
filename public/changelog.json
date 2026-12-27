@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.1.11",
     "date": "2026-12-27",
     "changes": [
       "Amélioration de l'affichage du mode démonstration lorsque l'IA n'est pas disponible pour les invités.",
