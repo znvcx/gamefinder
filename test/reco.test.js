@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heuristicIntent, sanitizeIntent } from '../src/reco/intent.js';
-import { sanitizePicks } from '../src/reco/rank.js';
+import { sanitizePicks, expandPlatforms } from '../src/reco/rank.js';
 import { sanitizePrefs, editionKey, tasteScore, groupScore, quality, favourites } from '../src/reco/taste.js';
 
 test('phrase en français : genres, machines, modes, durée, budget', () => {
@@ -101,4 +101,10 @@ test('score de goût, score de groupe, qualité et favoris', () => {
   const fav = favourites(makeProfile([['indie', 5], ['strategy', 3], ['puzzle', 2], ['action', 1]], [['roguelike', 4], ['tag-inconnu', 10], ['fantasy', 2]]));
   assert.deepEqual(fav.genres, ['strategy', 'puzzle']);
   assert.deepEqual(fav.themes, ['roguelike', 'fantasy']);
+});
+
+test('rétrocompatibilité des machines : PS5 et Xbox Series incluent la génération précédente', () => {
+  assert.deepEqual(expandPlatforms([187]), [187, 18]);
+  assert.deepEqual(expandPlatforms([186]), [186, 1]);
+  assert.deepEqual(expandPlatforms([7]), [7]);
 });

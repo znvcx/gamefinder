@@ -93,7 +93,7 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
 
   // 2. Rassembler. Les machines citées dans la demande priment sur celles de la personne.
   onEvent({ type: 'step', step: 'gather' });
-  const platforms = intent.platforms.length ? intent.platforms : expandPlatforms(mine);
+  const platforms = expandPlatforms(intent.platforms.length ? intent.platforms : mine);
   let pings = 0;
   const { reserve, ai, anchors } = await gather(intent, { profile, platforms, onProgress: () => onEvent({ type: 'progress', step: 'gather', done: ++pings }) });
   for (const a of anchors) exclude.add(ref(a));

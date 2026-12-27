@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-26",
+    "date": "2026-12-27",
     "changes": [
+      "Quand tu cherches des jeux sur une console récente, les titres rétrocompatibles de la génération précédente sont maintenant bien pris en compte.",
       "Un peu de ménage en coulisses.",
       "Enregistrement plus fiable des tarifs IA et des restaurations de sauvegarde.",
       "Tes actions sur ton compte, tes avis et tes réglages restent cohérents même en cas d'interruption.",
