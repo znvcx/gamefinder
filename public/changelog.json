@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-27",
+    "date": "2026-12-28",
     "changes": [
+      "Le suivi des e-mails déjà envoyés est conservé plus longtemps, pour mieux éviter les doublons.",
       "Les explications sur les alertes et les réglages de l'application sont plus justes."
     ]
   },

@@ -236,6 +236,20 @@ test('une panne de Mailgun ne perd rien : réessai au passage suivant, abandon a
   assert.equal(await N.flushMail({ at: new Date(Date.now() + 500 * 3600_000) }), 0, 'abandonné');
 });
 
+test('ménage : un message envoyé reste un mois, un message jamais parti est jeté après 14 jours', async () => {
+  const id = addUser('ines');
+  const add = (key, age, sentAge) => q.run(
+    'INSERT INTO mail_outbox (user_id, key, title, tries, created_at, sent_at) VALUES (?, ?, ?, 5, datetime(\'now\', ?), ?)',
+    id, key, 'Titre', `-${age} days`, sentAge === null ? null : new Date(Date.now() - sentAge * 24 * 3600_000).toISOString(),
+  );
+  add('envoye-recent', 20, 20);
+  add('envoye-ancien', 31, 31);
+  add('attente-recente', 13, null);
+  add('attente-ancienne', 15, null);
+  await N.flushMail();
+  assert.deepEqual(q.all('SELECT key FROM mail_outbox WHERE user_id = ? ORDER BY key', id).map((r) => r.key), ['attente-recente', 'envoye-recent']);
+});
+
 test('recherche en arrière-plan : seulement pour qui reçoit des e-mails, à la cadence réglée', async () => {
   const on = addUser('nina');
   await confirm(on, 'instant');

@@ -165,8 +165,8 @@ export async function flushMail({ at = new Date(), max = PER_RUN } = {}) {
       if (err.status === 429 || err.status === 502) break;
     }
   }
-  // Ménage : les messages envoyés ne servent plus qu'à éviter les doublons pendant un mois.
-  q.run("DELETE FROM mail_outbox WHERE (sent_at IS NOT NULL AND sent_at < ?) OR created_at < datetime('now', '-14 days')", new Date(Date.now() - 30 * 24 * HOUR).toISOString());
+  // Ménage : les messages envoyés ne servent plus qu'à éviter les doublons pendant un mois ; ceux jamais partis sont jetés après 14 jours.
+  q.run("DELETE FROM mail_outbox WHERE (sent_at IS NOT NULL AND sent_at < ?) OR (sent_at IS NULL AND created_at < datetime('now', '-14 days'))",new Date(Date.now() - 30 * 24 * HOUR).toISOString());
   return sent;
 }
 
