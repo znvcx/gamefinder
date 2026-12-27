@@ -88,7 +88,13 @@ export async function fetchOwnedGames(steamId, key = steamApiKey()) {
 async function matchSteamGame(game) {
   const cachedRow = q.one('SELECT rawg_id FROM steam_map WHERE appid = ?', game.appid);
   if (cachedRow) return cachedRow.rawg_id || null;
-  const found = await findGame({ title: game.name }).catch(() => null);
+  let found;
+  try {
+    found = await findGame({ title: game.name });
+  } catch {
+    // Erreur transitoire RAWG : ne pas figer rawg_id à null dans steam_map.
+    return null;
+  }
   const rawgId = found && similarity(game.name, found.title) >= 0.92 ? found.id : null;
   q.run(
     'INSERT INTO steam_map (appid, rawg_id, checked_at) VALUES (?, ?, ?) ON CONFLICT (appid) DO UPDATE SET rawg_id = excluded.rawg_id, checked_at = excluded.checked_at',

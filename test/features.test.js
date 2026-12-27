@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { money, convert, currencyForLanguage, convertPriceObj } from '../src/services/currency.js';
 import { changes } from '../src/services/alerts.js';
-import { parseLanguages } from '../src/services/steaminfo.js';
+import { parseLanguages, steamInfoByAppId } from '../src/services/steaminfo.js';
+import { config } from '../src/config.js';
 import { parseSteamInput } from '../src/services/steamimport.js';
 import { sanitizeIntent, heuristicIntent, intentChips } from '../src/reco/intent.js';
 import { rejectReason, PROTECTED_REASONS, REJECT_LABELS } from '../src/reco/rank.js';
@@ -160,4 +161,27 @@ test('partage : aperçu Open Graph échappe le HTML et refuse un lien révoqué'
   assert.ok(rOk.body.includes('og:title'));
   // Nettoyage
   q.run('DELETE FROM users WHERE id = 9991');
+});
+
+test('steaminfo : une panne Steam ne met pas null en cache et conserve la copie périmée', async () => {
+  const prevBase = config.steamStoreBase;
+  const prevFetch = globalThis.fetch;
+  const appId = '9999991';
+  const key = `steam:info:${appId}?`;
+  q.run('DELETE FROM cache WHERE key = ?', key);
+  config.steamStoreBase = 'http://steam.invalid';
+  globalThis.fetch = async () => new Response('unavailable', { status: 503 });
+  try {
+    assert.equal(await steamInfoByAppId(appId), null);
+    assert.equal(q.one('SELECT value FROM cache WHERE key = ?', key), undefined);
+
+    const stale = { appId: Number(appId), source: 'Steam' };
+    q.run('INSERT INTO cache (key, value, expires_at) VALUES (?, ?, ?)', key, JSON.stringify(stale), Date.now() - 10_000);
+    assert.deepEqual(await steamInfoByAppId(appId), stale);
+    assert.equal(JSON.parse(q.one('SELECT value FROM cache WHERE key = ?', key).value).appId, Number(appId));
+  } finally {
+    config.steamStoreBase = prevBase;
+    globalThis.fetch = prevFetch;
+    q.run('DELETE FROM cache WHERE key = ?', key);
+  }
 });

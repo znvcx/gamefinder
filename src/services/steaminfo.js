@@ -95,21 +95,27 @@ export async function steamInfoByAppId(appId) {
   if (!/^\d{1,12}$/.test(id)) return null;
   try {
     return await cached(cacheKey('steam:info:', id, {}), cacheTtl(), async () => {
-      const [detailsRes, reviewsRes, deckRes] = await Promise.all([
-        steamFetch('/api/appdetails', { appids: id, l: 'french' }).catch(() => null),
-        steamFetch(`/appreviews/${id}`, { json: 1, language: 'french', num_per_page: 0 }).catch(() => null),
-        steamFetch('/saleaction/ajaxgetdeckappcompatibilityreport', { nAppID: id }).catch(() => null),
+      const [detailsRes, reviewsRes, deckRes] = await Promise.allSettled([
+        steamFetch('/api/appdetails', { appids: id, l: 'french' }),
+        steamFetch(`/appreviews/${id}`, { json: 1, language: 'french', num_per_page: 0 }),
+        steamFetch('/saleaction/ajaxgetdeckappcompatibilityreport', { nAppID: id }),
       ]);
-      const entry = detailsRes?.[id];
+      // Si les trois appels ont échoué (panne ou 429), on lève pour ne pas empoisonner le cache avec null.
+      const fulfilled = [detailsRes, reviewsRes, deckRes].filter((r) => r.status === 'fulfilled');
+      if (!fulfilled.length) throw detailsRes.reason;
+      const detailsVal = detailsRes.status === 'fulfilled' ? detailsRes.value : null;
+      const reviewsVal = reviewsRes.status === 'fulfilled' ? reviewsRes.value : null;
+      const deckVal = deckRes.status === 'fulfilled' ? deckRes.value : null;
+      const entry = detailsVal?.[id];
       const data = entry?.success ? entry.data : null;
-      if (!data && !reviewsRes?.query_summary && !deckRes?.results) return null;
+      if (!data && !reviewsVal?.query_summary && !deckVal?.results) return null;
 
       const langInfo = data?.supported_languages ? parseLanguages(data.supported_languages) : { french: { interface: false, audio: false, subtitles: false }, codes: [], list: [] };
       const cats = Array.isArray(data?.categories) ? data.categories.map((c) => Number(c.id)) : [];
       const controllerRaw = String(data?.controller_support || '').toLowerCase();
       const controller = controllerRaw === 'full' ? 'full' : controllerRaw === 'partial' || cats.includes(18) ? 'partial' : data ? 'none' : null;
 
-      const qs = reviewsRes?.query_summary;
+      const qs = reviewsVal?.query_summary;
       const total = Number(qs?.total_reviews) || 0;
       const positive = Number(qs?.total_positive) || 0;
       const reviews =
@@ -123,7 +129,7 @@ export async function steamInfoByAppId(appId) {
             }
           : null;
 
-      const deckCat = Number(deckRes?.results?.resolved_category);
+      const deckCat = Number(deckVal?.results?.resolved_category);
       const deck = DECK_MAP[deckCat] || null;
       const minReq = data?.pc_requirements?.minimum ? cleanText(stripHtml(data.pc_requirements.minimum), 420) : '';
 

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-27",
     "changes": [
+      "Amélioration de la fiabilité lors de l'affichage et de l'import des informations de jeux depuis Steam.",
       "Quand tu cherches des jeux sur une console récente, les titres rétrocompatibles de la génération précédente sont maintenant bien pris en compte.",
       "Un peu de ménage en coulisses.",
       "Enregistrement plus fiable des tarifs IA et des restaurations de sauvegarde.",
