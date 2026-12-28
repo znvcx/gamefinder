@@ -7,6 +7,7 @@ import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { availableModels, listEngines, publicEngine, addEngine, updateEngine, removeEngine, setDefault, testEngine, canUseOwnKeys } from '../services/engines.js';
 import { PROVIDERS } from '../llm/index.js';
 import { mePayload, validLanguage } from '../services/users.js';
+import { mergeAccounts, exportAccount } from '../services/accounts.js';
 import { readFile, runImport } from '../services/import.js';
 import { sanitizeLimits } from '../services/limits.js';
 import { sanitizePlatforms, ensureGame, storedGame } from '../services/marks.js';
@@ -113,42 +114,7 @@ router.post('/link', (req, res) => {
   if (target.disabled) throw new HttpError(403, 'Ce compte a été suspendu par un administrateur.');
   db.exec('BEGIN IMMEDIATE');
   try {
-    // Avis : ceux de l'ancien compte priment ; les nouveaux jeux s'ajoutent.
-    q.run(
-      `INSERT OR IGNORE INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at)
-       SELECT ?, game_id, played, rating, wishlist, hidden, updated_at FROM marks WHERE user_id = ?`,
-      target.id,
-      me.id
-    );
-    if (q.one('SELECT 1 FROM ai_engines WHERE user_id = ?', target.id)) q.run('UPDATE ai_engines SET is_default = 0 WHERE user_id = ?', me.id);
-    for (const table of ['progress', 'alerts', 'watch_state']) q.run(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
-    // Prix cibles : gardés seulement pour les jeux qui restent en liste d'envies après fusion des avis.
-    q.run(
-      `INSERT OR IGNORE INTO price_targets (user_id, game_id, target, currency, only_low, armed, created_at)
-       SELECT ?, pt.game_id, pt.target, pt.currency, pt.only_low, pt.armed, pt.created_at
-       FROM price_targets pt
-       JOIN marks m ON m.user_id = ? AND m.game_id = pt.game_id AND m.wishlist = 1
-       WHERE pt.user_id = ?`,
-      target.id,
-      target.id,
-      me.id
-    );
-    q.run('UPDATE OR IGNORE recos SET from_id = ? WHERE from_id = ?', target.id, me.id);
-    q.run('UPDATE OR IGNORE recos SET to_id = ? WHERE to_id = ?', target.id, me.id);
-    for (const table of ['lists', 'searches', 'ai_engines', 'usage']) q.run(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`, target.id, me.id);
-    q.run('UPDATE OR IGNORE shares SET user_id = ? WHERE user_id = ?', target.id, me.id);
-    q.run('DELETE FROM users WHERE id = ?', me.id);
-    q.run(
-      `UPDATE users SET sso_user = ?, role = CASE WHEN ? = 'admin' THEN 'admin' ELSE role END,
-       taste_note = CASE WHEN taste_note = '' THEN ? ELSE taste_note END,
-       prefs = CASE WHEN prefs = '{}' THEN ? ELSE prefs END, platforms = CASE WHEN platforms = '[]' THEN ? ELSE platforms END WHERE id = ?`,
-      me.sso_user,
-      me.role,
-      me.taste_note || '',
-      me.prefs,
-      me.platforms,
-      target.id
-    );
+    mergeAccounts(me, target.id);
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -173,23 +139,8 @@ router.delete('/', (req, res) => {
 
 /** Toutes les données de la personne, lisibles (droit à la portabilité). */
 router.get('/export', (req, res) => {
-  const titled = (rows) => rows.map(({ data, ...r }) => {
-    const g = jsonParse(data, {});
-    return { title: g.title || null, year: g.year || null, ...r };
-  });
-  const marks = titled(
-    q.all('SELECT m.game_id AS gameId, m.played, m.rating, m.wishlist, m.hidden, m.updated_at AS updatedAt, g.data FROM marks m LEFT JOIN games g ON g.id = m.game_id WHERE m.user_id = ?', req.user.id)
-  ).map((m) => ({ ...m, played: !!m.played, wishlist: !!m.wishlist, hidden: !!m.hidden }));
-  const searches = q.all('SELECT prompt, created_at FROM searches WHERE user_id = ? ORDER BY id', req.user.id);
-  const lists = q.all('SELECT id, name FROM lists WHERE user_id = ? ORDER BY updated_at DESC', req.user.id).map((l) => ({
-    name: l.name,
-    items: titled(q.all('SELECT i.game_id AS gameId, i.position, i.note, i.added_at AS addedAt, g.data FROM list_items i JOIN games g ON g.id = i.game_id WHERE i.list_id = ? ORDER BY COALESCE(i.position, 999999), i.added_at DESC', l.id)),
-  }));
-  const progress = titled(q.all('SELECT p.game_id AS gameId, p.state, p.hours, p.updated_at AS updatedAt, g.data FROM progress p LEFT JOIN games g ON g.id = p.game_id WHERE p.user_id = ?', req.user.id));
-  const recommendations = titled(q.all('SELECT r.game_id AS gameId, r.note, r.created_at AS createdAt, g.data FROM recos r LEFT JOIN games g ON g.id = r.game_id WHERE r.from_id = ?', req.user.id));
-  const priceTargets = titled(q.all('SELECT t.game_id AS gameId, t.target, t.currency, t.only_low AS onlyLow, t.armed, t.created_at AS createdAt, g.data FROM price_targets t LEFT JOIN games g ON g.id = t.game_id WHERE t.user_id = ?', req.user.id)).map((t) => ({ ...t, onlyLow: !!t.onlyLow, armed: !!t.armed }));
   res.set('Content-Disposition', 'attachment; filename="gamefinder-export.json"');
-  res.json({ exportedAt: new Date().toISOString(), ratingScale: 10, account: mePayload(req.user.id).user, marks, lists, searches, progress, recommendations, priceTargets });
+  res.json(exportAccount(req.user.id));
 });
 
 // ---------------------------------------------------------------- prix cibles

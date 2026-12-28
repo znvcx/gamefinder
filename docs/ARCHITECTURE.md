@@ -32,6 +32,10 @@ SQLite (node:sqlite)
 - Les avis sont des notes entières de 1 à 10 (`public/js/score.js`, commun au serveur et au navigateur) : 9-10 coups de cœur, 6-8 aimés, 5 neutre, 4 et moins pas aimés. Chaque note a son poids dans le profil (`ratingWeight`). Une base de la version 0.1 (avis -1, 1, 2) est convertie au démarrage (`applyMigrations`), et un ancien export est traduit à l'import.
 - Le profil (`taste.js`) réunit les avis et les préférences déclarées (univers aimés ou évités). Il sert au score, au texte envoyé à l'IA et à l'accueil.
 
+## Données de compte (`services/accounts.js`)
+
+Le rattachement d'un compte du portail à un compte classique et l'export des données suivent une même déclaration : chaque table (`ACCOUNT_TABLES` ou `SHARED_TABLES`) et chaque colonne de `users` (`USER_COLUMNS`) y a sa règle. Une table ou une colonne ajoutée à `schema.sql` sans y être déclarée fait échouer `test/accounts.test.js`.
+
 ## E-mail (`services/mail.js`)
 
 Envoi par l'API HTTP de Mailgun, sans dépendance. Les réglages sont dans le domaine `mail` du schéma de configuration (région, domaine, clé chiffrée, expéditeur, interrupteur) et se lisent à chaque envoi. Ce domaine porte un `guide` (étapes, liens, bouton d'essai) que l'administration affiche en tête de section : un nouveau fournisseur ou un nouveau « Finder » n'a rien à ajouter côté interface. `POST /api/admin/mail/test` écrit toujours à l'adresse du compte administrateur. Utiliser `mailEnabled()` avant de proposer une fonction qui envoie. `MAILGUN_BASE_URL` ne sert qu'aux tests.
