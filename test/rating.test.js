@@ -69,7 +69,7 @@ test('une base de la version 0.1 est convertie au démarrage', async () => {
     const db = new DatabaseSync(path.join(dir, 'gamefinder.db'));
     db.exec(`DROP TABLE marks; CREATE TABLE marks (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, game_id INTEGER NOT NULL, played INTEGER NOT NULL DEFAULT 0,
       rating INTEGER CHECK (rating IN (-1, 1, 2)), wishlist INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (user_id, game_id));
-      INSERT INTO marks (user_id, game_id, played, rating) VALUES (1, 1, 1, 2), (1, 2, 1, 1), (1, 3, 1, -1), (1, 4, 1, NULL);`);
+      INSERT INTO marks (user_id, game_id, played, rating) VALUES (1, 1, 1, 2), (1, 2, 1, 1), (1, 3, 1, -1), (1, 4, 1, NULL); PRAGMA user_version = 0;`);
     db.close();
     const again = await startApp({ DATA_DIR: dir });
     await again.stop();

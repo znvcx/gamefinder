@@ -13,18 +13,59 @@ const REQUIRED_COLUMNS = {
   searches: ['id', 'uuid', 'user_id', 'prompt'],
 };
 
-function applyMigrations(conn) {
-  // 0.2.0 : les avis passent de trois valeurs (-1, 1, 2) à une note sur 10. SQLite ne sait pas changer une
+const columnsOf = (conn, table) => conn.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+
+// Sans effet si la table n'existe pas encore : schema.sql la créera avec la colonne.
+function addColumn(conn, table, column, definition) {
+  const cols = columnsOf(conn, table);
+  if (cols.length && !cols.includes(column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+/**
+ * Migrations numérotées : la base retient dans PRAGMA user_version combien ont été passées.
+ * Toute colonne, contrainte ou donnée changée sur une table existante s'ajoute en fin de liste (schema.sql ne crée
+ * que ce qui manque). Une migration publiée ne change plus. Elle passe avant schema.sql : une base neuve n'a
+ * encore aucune table. Les quatre premières vérifient l'état réel, car les bases d'avant sont toutes à 0.
+ */
+const MIGRATIONS = [
+  // 1. Les avis passent de trois valeurs (-1, 1, 2) à une note sur 10. SQLite ne sait pas changer une
   // contrainte : la table est reconstruite, et chaque ancien avis prend une note équivalente (3, 7 ou 9).
-  const marks = conn.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'marks'").get();
-  if (marks?.sql.includes('IN (-1, 1, 2)')) {
+  (conn) => {
+    const marks = conn.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'marks'").get();
+    if (!marks?.sql.includes('IN (-1, 1, 2)')) return;
+    conn.exec(`ALTER TABLE marks RENAME TO marks_v1; DROP INDEX IF EXISTS marks_user;
+      CREATE TABLE marks (
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        game_id     INTEGER NOT NULL,
+        played      INTEGER NOT NULL DEFAULT 0,
+        rating      INTEGER CHECK (rating BETWEEN 1 AND 10),
+        wishlist    INTEGER NOT NULL DEFAULT 0,
+        hidden      INTEGER NOT NULL DEFAULT 0,
+        updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (user_id, game_id)
+      );
+      INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at)
+        SELECT user_id, game_id, played, CASE rating WHEN 2 THEN 9 WHEN 1 THEN 7 WHEN -1 THEN 3 END, wishlist, hidden, updated_at FROM marks_v1;
+      DROP TABLE marks_v1;`);
+  },
+  // 2. Comptes invités du mode démonstration.
+  (conn) => addColumn(conn, 'users', 'guest', 'INTEGER NOT NULL DEFAULT 0'),
+  // 3. Accès de chaque compte aux clés IA de l'instance.
+  (conn) => addColumn(conn, 'users', 'instance_keys', 'INTEGER NOT NULL DEFAULT 1'),
+  // 4. Inscriptions : l'ancien réglage oui ou non devient un choix à trois modes.
+  (conn) => {
+    if (!columnsOf(conn, 'settings').length) return;
+    conn.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'registrationMode', CASE value WHEN 'false' THEN '"closed"' ELSE '"open"' END FROM settings WHERE key = 'allowRegistration';
+      DELETE FROM settings WHERE key = 'allowRegistration';`);
+  },
+];
+
+function applyMigrations(conn) {
+  for (let v = conn.prepare('PRAGMA user_version').get().user_version; v < MIGRATIONS.length; v++) {
     conn.exec('BEGIN');
     try {
-      conn.exec('ALTER TABLE marks RENAME TO marks_v1; DROP INDEX IF EXISTS marks_user;');
-      conn.exec(SCHEMA_SQL);
-      conn.exec(`INSERT INTO marks (user_id, game_id, played, rating, wishlist, hidden, updated_at)
-        SELECT user_id, game_id, played, CASE rating WHEN 2 THEN 9 WHEN 1 THEN 7 WHEN -1 THEN 3 END, wishlist, hidden, updated_at FROM marks_v1;
-        DROP TABLE marks_v1;`);
+      MIGRATIONS[v](conn);
+      conn.exec(`PRAGMA user_version = ${v + 1}`);
       conn.exec('COMMIT');
     } catch (err) {
       conn.exec('ROLLBACK');
@@ -32,13 +73,6 @@ function applyMigrations(conn) {
     }
   }
   conn.exec(SCHEMA_SQL);
-  // 0.2 : comptes invités du mode démonstration.
-  const userCols = new Set(conn.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
-  if (!userCols.has('guest')) conn.exec('ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0');
-  if (!userCols.has('instance_keys')) conn.exec('ALTER TABLE users ADD COLUMN instance_keys INTEGER NOT NULL DEFAULT 1');
-  // Inscriptions : l'ancien réglage oui ou non devient un choix à trois modes.
-  conn.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'registrationMode', CASE value WHEN 'false' THEN '"closed"' ELSE '"open"' END FROM settings WHERE key = 'allowRegistration';
-    DELETE FROM settings WHERE key = 'allowRegistration';`);
 }
 
 /** Contrôle qu'une sauvegarde SQLite est intègre, compatible avec le schéma attendu et initialisable. */
@@ -62,6 +96,9 @@ export function validateBackup(filePath) {
     try {
       probe.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;');
       applyMigrations(probe);
+      // Une sauvegarde qui annonce une version sans en avoir les colonnes saute leur migration : on la refuse.
+      const userCols = columnsOf(probe, 'users');
+      if (!['guest', 'instance_keys'].every((c) => userCols.includes(c))) throw new Error('columns:users');
       return {
         users: probe.prepare('SELECT COUNT(*) AS n FROM users').get().n,
         admins: probe.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get().n,
