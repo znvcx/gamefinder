@@ -6,6 +6,8 @@ Choisis les jeux, les genres et les univers que tu aimes, puis décris ton envie
 
 Application web à héberger chez soi, multi-utilisateurs, avec ta propre clé d'IA : Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Groq, DeepSeek, xAI, ou un serveur compatible OpenAI (Ollama, LM Studio). Sans moteur IA, elle fonctionne en mode simple.
 
+![Des jeux proposés par GameFinder, avec leur explication](docs/accueil.webp)
+
 ## Ce que ça fait
 
 - **Premiers pas en deux écrans** : machines, genres et univers (un toucher pour aimer, deux pour éviter), puis quelques jeux auxquels tu as joué, notés de 1 à 10.
