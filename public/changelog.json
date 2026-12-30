@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "La protection de tes données est renforcée au démarrage de l'application.",
       "Tes clés IA sont mieux protégées quand tu modifies un moteur.",
       "Une saisie ou un fichier inattendu est maintenant mieux géré, avec un message clair."
     ]

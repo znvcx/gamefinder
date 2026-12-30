@@ -21,7 +21,10 @@ function loadSecret() {
     fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' });
     console.log(`[config] Secret de chiffrement généré dans ${file}. Sauvegarde-le à part de la base.`);
   }
-  return fs.readFileSync(file, 'utf8').trim();
+  const secret = fs.readFileSync(file, 'utf8').trim();
+  // Fichier vide (écriture interrompue, montage raté) : la clé dérivée serait la même partout, donc connue de tous.
+  if (!secret) throw new Error(`[config] Le fichier de secret ${file} est vide. Restaure-le depuis ta sauvegarde, ou supprime-le pour en générer un neuf (les clés API seront à ressaisir).`);
+  return secret;
 }
 
 const int = (v, d) => (Number.isFinite(Number.parseInt(v, 10)) ? Number.parseInt(v, 10) : d);
