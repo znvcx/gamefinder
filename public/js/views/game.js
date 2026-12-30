@@ -300,7 +300,7 @@ async function loadBuy(box, d) {
         <div style="display:flex;gap:.4rem;margin-top:.3rem">
           <input id="price-target-input" type="number" step="0.5" min="0.01" class="input" style="max-width:110px" value="${targetData ? esc(targetData.target) : ''}" placeholder="${esc(suggested)}">
           <button type="button" class="btn btn-ghost" data-target-save>${targetData ? 'Modifier' : 'Suivre'}</button>
-          ${targetData ? '<button type="button" class="btn btn-ghost" data-target-del title="Supprimer le prix cible">×</button>' : ''}
+          ${targetData ? '<button type="button" class="btn btn-ghost" data-target-del title="Supprimer le prix cible" aria-label="Supprimer le prix cible">×</button>' : ''}
         </div>
       </div>`
     : '';

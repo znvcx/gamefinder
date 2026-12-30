@@ -90,7 +90,7 @@ function shell() {
       <div class="quick" role="search">
         <label class="sr" for="quick">Aller directement à un jeu</label>
         <span class="quick-icon">${icon('search')}</span>
-        <input id="quick" type="search" placeholder="Le nom d'un jeu…" autocomplete="off" spellcheck="false" aria-controls="quick-list" aria-expanded="false">
+        <input id="quick" type="search" placeholder="Le nom d'un jeu…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="quick-list" aria-expanded="false">
         <div class="quick-list" id="quick-list" role="listbox" hidden></div>
       </div>
       <a class="icon-btn bell" href="#/alertes" aria-label="Alertes">${icon('bell')}<span class="bell-count" hidden></span></a>
@@ -218,20 +218,27 @@ function bindQuick(signal) {
   const list = $('#quick-list');
   let items = [];
   let active = -1;
+  // Le focus reste dans le champ : on désigne aux lecteurs d'écran le résultat choisi aux flèches.
+  const point = () => {
+    if (!list.hidden && active >= 0) input.setAttribute('aria-activedescendant', `quick-option-${active}`);
+    else input.removeAttribute('aria-activedescendant');
+  };
   const show = (on) => {
     list.hidden = !on;
     input.setAttribute('aria-expanded', String(on));
+    point();
   };
   const paint = () => {
     list.innerHTML = items.length
       ? items
           .map(
-            (r, i) => `<a role="option" class="quick-item${i === active ? ' active' : ''}" href="#/j/${r.id}" aria-selected="${i === active}">
+            (r, i) => `<a role="option" id="quick-option-${i}" class="quick-item${i === active ? ' active' : ''}" href="#/j/${r.id}" aria-selected="${i === active}">
           ${r.image ? `<img src="${img(r.image, 'thumb')}" alt="" loading="lazy">` : '<span class="quick-ph"></span>'}
           <span><b>${esc(r.title)}</b><small>${esc([yearOf(r), machines(r, 3)].filter(Boolean).join(' · '))}</small></span></a>`
           )
           .join('')
       : '<p class="quick-empty">Rien trouvé sous ce nom.</p>';
+    point();
   };
   const run = debounce(async () => {
     const q = input.value.trim();

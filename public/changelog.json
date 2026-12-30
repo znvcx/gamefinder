@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "La recherche rapide et le suivi des prix sont plus faciles à utiliser avec un lecteur d'écran.",
       "L'historique de tes recherches s'affiche et s'efface plus vite, tout comme le suivi de la consommation côté administration.",
       "L'accueil te demande à nouveau où tu en es dans les jeux que tu n'as pas mis à jour depuis un moment.",
       "Les mots que tu choisis d'éviter sont mieux pris en compte, même quand ils s'écrivent avec un trait d'union.",
