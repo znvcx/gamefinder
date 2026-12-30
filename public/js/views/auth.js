@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
+import { cfg } from '../config.js';
 import { esc, img, $, wordmark } from '../ui.js';
 import { footer } from '../footer.js';
 import { startGuest } from '../demo.js';
@@ -45,6 +46,10 @@ export async function render(root) {
           ${about.ownKeys && !setup ? '<p class="muted small" data-only="register">Ici, les fonctions IA demandent ta propre clé, à ajouter ensuite dans tes réglages. Sans clé, la recherche fonctionne en mode simple.</p>' : ''}
           <p class="form-error" role="alert" hidden></p>
           <button class="btn btn-lamp btn-block" type="submit"></button>
+          <details class="auth-forgot" data-only="login">
+            <summary class="link small">Mot de passe oublié ?</summary>
+            <p class="muted small">${esc(cfg('content.forgotPasswordHelp') || 'Demande un lien de réinitialisation à l’administrateur de cette instance.')}</p>
+          </details>
           ${!canRegister ? '<p class="muted small">Les inscriptions sont fermées sur cette instance.</p>' : ''}
           ${
             about.demo && !setup
@@ -101,8 +106,10 @@ export async function render(root) {
           : await api.post('/auth/register', { ...body, name: form.name.value, setupCode: form.setupCode?.value || undefined });
       state.me = me;
       state.about = await api.get('/about');
+      const back = state.returnTo;
+      state.returnTo = null;
       // Nouveau compte : quelques jeux aimés d'abord, pour que les premières suggestions visent juste.
-      location.hash = mode === 'register' && me.instance.rawg ? '#/bienvenue' : me.user.role === 'admin' && !me.instance.rawg ? '#/admin' : '#/';
+      location.hash = mode === 'register' && me.instance.rawg ? '#/bienvenue' : me.user.role === 'admin' && !me.instance.rawg ? '#/admin' : back || '#/';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (ex) {
       err.textContent = ex.message;

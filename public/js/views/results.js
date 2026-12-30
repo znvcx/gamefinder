@@ -35,7 +35,7 @@ export async function render(el, id) {
   const req = state.pending;
   state.pending = null;
   if (!req) {
-    go('#/');
+    replaceHash('#/', { route: true });
     return;
   }
   controller = new AbortController();
@@ -102,11 +102,16 @@ export async function render(el, id) {
     } catch (err) {
       if (err.name === 'AbortError' || !alive) return;
       $('.leader', el)?.remove();
+      const canEdit = req.mode !== 'more' && Boolean(req.prompt);
       el.querySelector('.res').insertAdjacentHTML(
         'beforeend',
-        `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><button class="btn btn-lamp" type="button" data-retry>Réessayer</button></div>`
+        `<div class="empty"><h2>La recherche n'a pas abouti</h2><p>${esc(err.message)}</p><div class="form-actions"><button class="btn btn-lamp" type="button" data-retry>Réessayer</button>${canEdit ? '<button class="btn btn-ghost" type="button" data-edit-prompt>Modifier ma demande</button>' : ''}</div></div>`
       );
       $('[data-retry]', el).addEventListener('click', () => startSearch(req));
+      $('[data-edit-prompt]', el)?.addEventListener('click', () => {
+        state.draftPrompt = req.prompt;
+        go('#/');
+      });
     }
   })();
   return () => {

@@ -64,6 +64,11 @@ export async function render(el) {
 
   const form = $('#ask', el);
   const prompt = $('#prompt', el);
+  if (state.draftPrompt) {
+    prompt.value = state.draftPrompt;
+    state.draftPrompt = '';
+    prompt.setSelectionRange(prompt.value.length, prompt.value.length);
+  }
   let members = [];
   bindCompanions(form);
   loadMembers().then((r) => {

@@ -163,6 +163,16 @@ export const CONFIG_SCHEMA = [
     public: true,
   },
   {
+    key: 'content.forgotPasswordHelp',
+    domain: 'content',
+    type: 'textarea',
+    label: 'Aide « Mot de passe oublié ? »',
+    description: 'Texte affiché sur l’écran de connexion lorsqu’une personne clique sur « Mot de passe oublié ? ».',
+    default: 'Demande un lien de réinitialisation à l’administrateur de cette instance.',
+    maxLength: 300,
+    public: true,
+  },
+  {
     key: 'content.shareFooter',
     domain: 'content',
     type: 'text',

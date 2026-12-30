@@ -12,15 +12,40 @@ const GOAL = 5;
 const START = 7; // note donnée d'un toucher, avant d'ajuster
 
 export async function render(el) {
-  const picks = new Map(); // ref → note sur 10
-  const known = new Set();
   const u = state.me.user;
+  const storageKey = `gf:welcome:${u.id}`;
+  const loadDraft = () => {
+    try {
+      return JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+    } catch {
+      return null;
+    }
+  };
+  const draft = loadDraft();
+  const picks = new Map(Array.isArray(draft?.picks) ? draft.picks : []); // ref → note sur 10
+  const pickMeta = new Map(Array.isArray(draft?.pickMeta) ? draft.pickMeta : []); // ref → métadonnées du jeu
+  const known = new Set();
   const first = (u.name || '').trim().split(/\s+/)[0];
-  let step = 1;
+  let step = draft?.step === 2 ? 2 : 1;
   let page = 0;
   let busy = false;
-  let tastes = { prefs: u.prefs, platforms: u.platforms };
+  let tastes = draft?.tastes?.prefs && Array.isArray(draft?.tastes?.platforms) ? draft.tastes : { prefs: u.prefs, platforms: u.platforms };
   let loadedFor = null;
+  const required = Boolean(cfg('behavior.requireOnboarding'));
+
+  const saveDraft = () => {
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ step, tastes, picks: [...picks], pickMeta: [...pickMeta] })
+      );
+    } catch {}
+  };
+  const clearDraft = () => {
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {}
+  };
 
   el.innerHTML = `<div class="page welcome">
     <section data-step="1">
@@ -29,8 +54,8 @@ export async function render(el) {
         <p class="lede">Touche ce qui te plaît. Touche une deuxième fois ce que tu préfères éviter.</p>
       </header>
       <div class="welcome-tastes">
-        <div class="pref-group"><h2 class="h-small">Sur quoi joues-tu ?</h2>${platformPicker(u.platforms)}<p class="muted small">On ne te proposera que des jeux qui tournent chez toi. Rien de coché : toutes les machines.</p></div>
-        ${prefsPicker(u.prefs)}
+        <div class="pref-group"><h2 class="h-small">Sur quoi joues-tu ?</h2>${platformPicker(tastes.platforms)}<p class="muted small">On ne te proposera que des jeux qui tournent chez toi. Rien de coché : toutes les machines.</p></div>
+        ${prefsPicker(tastes.prefs)}
       </div>
     </section>
     <section data-step="2" hidden>
@@ -48,7 +73,7 @@ export async function render(el) {
         <span data-status aria-live="polite"></span>
       </div>
       <div class="welcome-actions">
-        <a href="#/" class="link" data-later>${cfg('behavior.requireOnboarding') ? 'Plus tard' : 'Passer, je veux chercher'}</a>
+        ${required ? '' : '<a href="#/" class="link" data-later>Passer, je veux chercher</a>'}
         <button type="button" class="link" data-back hidden>Retour</button>
         <button type="button" class="btn btn-lamp" data-next></button>
       </div>
@@ -89,7 +114,8 @@ export async function render(el) {
     const n = step === 1 ? liked : picks.size;
     el.querySelectorAll('.welcome-dots i').forEach((d, i) => d.classList.toggle('on', i < n));
     $('[data-back]', el).hidden = step === 1;
-    $('[data-later]', el).hidden = step === 2;
+    const later = $('[data-later]', el);
+    if (later) later.hidden = step === 2;
     if (step === 1) {
       status.textContent = n ? `${n} choisi${n > 1 ? 's' : ''}${tastes.prefs.avoid.length ? `, ${tastes.prefs.avoid.length} à éviter` : ''}.` : 'Choisis au moins un genre ou un univers, ou passe directement aux jeux.';
       next.textContent = 'Continuer';
@@ -103,8 +129,12 @@ export async function render(el) {
     next.textContent = busy ? 'Création…' : 'Créer mon profil';
   }
 
-  function show(to) {
+  function show(to, { push = true } = {}) {
+    if (push && to === 2 && step === 1) {
+      history.pushState({ ...(history.state || {}), welcomeStep: 2 }, '', '#/bienvenue');
+    }
     step = to;
+    saveDraft();
     el.querySelectorAll('[data-step]').forEach((s) => (s.hidden = s.dataset.step !== String(to)));
     window.scrollTo({ top: 0 });
     refresh();
@@ -118,6 +148,12 @@ export async function render(el) {
       const { ref } = li.firstElementChild.dataset;
       if (!picks.has(ref)) li.remove(), known.delete(ref);
     }
+    for (const [ref, rating] of picks) {
+      if (!known.has(ref) && pickMeta.has(ref)) {
+        known.add(ref);
+        grid.insertAdjacentHTML('beforeend', tile(pickMeta.get(ref), rating));
+      }
+    }
     more();
   }
 
@@ -127,8 +163,11 @@ export async function render(el) {
     try {
       const { items, more: hasMore } = await api.get(`/welcome?page=${++page}&themes=${tastes.prefs.themes.join(',')}&genres=${tastes.prefs.genres.join(',')}`);
       const fresh = items.filter((t) => !known.has(t.ref));
-      fresh.forEach((t) => known.add(t.ref));
-      grid.insertAdjacentHTML('beforeend', fresh.map((t) => tile(t)).join(''));
+      fresh.forEach((t) => {
+        known.add(t.ref);
+        pickMeta.set(t.ref, { ref: t.ref, title: t.title, image: t.image, year: t.year, tba: t.tba, genres: t.genres });
+      });
+      grid.insertAdjacentHTML('beforeend', fresh.map((t) => tile(t, picks.get(t.ref))).join(''));
       $('.welcome-more', el).hidden = !hasMore;
       if (!grid.children.length) status.textContent = 'Aucun jeu à proposer pour le moment. Tu pourras donner ton avis depuis les fiches.';
       fit();
@@ -147,6 +186,7 @@ export async function render(el) {
     $('.wl-badge', btn).textContent = value ? String(value) : '';
     btn.setAttribute('aria-pressed', value ? 'true' : 'false');
     btn.setAttribute('aria-label', `${btn.dataset.title}${value ? `, noté ${value} sur 10` : ''}`);
+    saveDraft();
     refresh();
   }
 
@@ -165,6 +205,7 @@ export async function render(el) {
 
   bindTastes($('.welcome-tastes', el), (t) => {
     tastes = t;
+    saveDraft();
     refresh();
   });
   grid.addEventListener('click', (e) => {
@@ -172,7 +213,16 @@ export async function render(el) {
     if (b) toggle(b);
   });
   $('[data-more]', el).addEventListener('click', more);
-  $('[data-back]', el).addEventListener('click', () => show(1));
+  $('[data-back]', el).addEventListener('click', () => {
+    if (history.state?.welcomeStep === 2) history.back();
+    else show(1, { push: false });
+  });
+  const onPopState = () => {
+    if (location.hash === '#/bienvenue' && step === 2 && history.state?.welcomeStep !== 2) {
+      show(1, { push: false });
+    }
+  };
+  window.addEventListener('popstate', onPopState);
 
   // Recherche : le jeu trouvé rejoint la grille en tête, déjà choisi.
   const input = $('.welcome-search input', el);
@@ -211,6 +261,7 @@ export async function render(el) {
       return;
     }
     known.add(t.ref);
+    pickMeta.set(t.ref, { ref: t.ref, title: t.title, image: t.image, year: t.year, tba: t.tba, genres: t.genres });
     grid.insertAdjacentHTML('afterbegin', tile(t));
     toggle(grid.querySelector('.wl-tile'));
     fit();
@@ -227,6 +278,7 @@ export async function render(el) {
     try {
       const { saved, me } = await api.post('/welcome', { rated: [...picks].map(([ref, rating]) => ({ ref, rating })), ...readTastes($('.welcome-tastes', el)) });
       api.post('/me/onboarding-event', { event: 'done' }).catch(() => {});
+      clearDraft();
       state.me = me;
       toast(saved ? `Profil créé à partir de ${saved} jeu${saved > 1 ? 'x' : ''}. Voici tes premières suggestions.` : 'Profil créé. Voici tes premières suggestions.', { kind: 'ok' });
       go('#/');
@@ -238,8 +290,11 @@ export async function render(el) {
   });
 
   $('[data-later]', el)?.addEventListener('click', () => {
+    clearDraft();
     api.post('/me/onboarding-event', { event: 'skip' }).catch(() => {});
   });
   api.post('/me/onboarding-event', { event: 'start' }).catch(() => {});
-  refresh();
+  if (step === 2) show(2, { push: false });
+  else refresh();
+  return () => window.removeEventListener('popstate', onPopState);
 }

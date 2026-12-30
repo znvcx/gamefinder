@@ -9,7 +9,9 @@ export async function startGuest() {
   const me = await api.post('/auth/guest');
   state.me = me;
   state.about = await api.get('/about');
-  location.hash = '#/';
+  const back = state.returnTo;
+  state.returnTo = null;
+  location.hash = back || '#/';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { state, go } from './state.js';
+import { state, go, clearUserState, replaceHash } from './state.js';
 import { setRuntimeConfig, cfg } from './config.js';
 import { esc, icon, img, $, toastError, debounce, yearOf, machines, transition, wordmark } from './ui.js';
 import { bindMarks, ambient } from './components.js';
@@ -207,7 +207,10 @@ function bindShell(signal) {
   pop.addEventListener('click', (e) => e.target.closest('a') && close());
   $('[data-logout]')?.addEventListener('click', async () => {
     await api.post('/auth/logout').catch(() => {});
+    clearUserState();
     state.me = null;
+    state.returnTo = null;
+    currentKey = null;
     location.hash = '#/';
     boot();
   });
@@ -298,6 +301,9 @@ async function route() {
     return;
   }
   if (!state.me) {
+    if (hash && hash !== '#/' && hash !== '#/r/en-cours' && routes.some(([re]) => re.test(hash))) {
+      state.returnTo = hash;
+    }
     const seq = ++navSeq;
     cleanup?.();
     cleanup = null;
@@ -333,6 +339,19 @@ async function route() {
     return;
   }
   if (!$('#view')) shell();
+  // Si « Imposer les premiers pas » est actif, un compte sans profil est redirigé vers #/bienvenue.
+  const u = state.me.user;
+  const hasProfile =
+    (state.me.counts?.rated || 0) > 0 ||
+    (u.prefs?.genres?.length || 0) > 0 ||
+    (u.prefs?.themes?.length || 0) > 0 ||
+    (u.platforms?.length || 0) > 0;
+  const allowedOnboarding = ['#/bienvenue', '#/reglages', '#/a-propos', '#/changelog'];
+  if (u.role === 'admin') allowedOnboarding.push('#/admin');
+  if (cfg('behavior.requireOnboarding') && state.me.instance?.rawg && !u.guest && !hasProfile && !allowedOnboarding.includes(hash)) {
+    replaceHash('#/bienvenue', { route: true });
+    return;
+  }
   // Une page ouverte depuis l'application peut revenir en arrière ; ouverte d'un lien, elle ramène à l'accueil.
   state.canGoBack = inAppNav > 0;
   await renderView(hash);
@@ -343,7 +362,7 @@ async function renderView(hash) {
   if (!found) return go('#/');
   const [re, view, nav] = found;
   const key = hash;
-  if (key === currentKey) return;
+  if (key === currentKey && !(key === '#/r/en-cours' && state.pending)) return;
   const seq = ++navSeq;
   cleanup?.();
   cleanup = null;
@@ -398,8 +417,10 @@ function restoreScroll() {
 
 // La vue de résultats remplace l'adresse « en cours » par celle de la recherche enregistrée.
 window.addEventListener('gf:replace', (e) => {
-  currentKey = e.detail;
-  history.replaceState(null, '', e.detail);
+  const detail = typeof e.detail === 'string' ? { hash: e.detail, route: false } : e.detail;
+  currentKey = detail.route ? null : detail.hash;
+  history.replaceState(null, '', detail.hash);
+  if (detail.route) route();
 });
 
 window.addEventListener('hashchange', () => {
@@ -408,10 +429,15 @@ window.addEventListener('hashchange', () => {
 });
 window.addEventListener('gf:signed-out', () => {
   if (!state.me) return;
+  clearUserState();
   state.me = null;
+  currentKey = null;
   route();
 });
 window.addEventListener('gf:me', (e) => {
+  if (e.detail?.user?.id && state.me?.user?.id && e.detail.user.id !== state.me.user.id) {
+    clearUserState();
+  }
   state.me = e.detail;
 });
 

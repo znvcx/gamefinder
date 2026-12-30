@@ -1,8 +1,18 @@
 import { api } from '../api.js';
-import { esc, img, icon, $, timeAgo, toastError } from '../ui.js';
+import { esc, img, icon, $, timeAgo, toast, toastError } from '../ui.js';
+
+const UNDO_MS = 5000;
 
 export async function render(el) {
   const { searches } = await api.get('/search');
+  const pendingDeletes = new Map(); // id → { timer, commit }
+  const flushAll = () => {
+    for (const [id, entry] of [...pendingDeletes]) {
+      clearTimeout(entry.timer);
+      pendingDeletes.delete(id);
+      entry.commit();
+    }
+  };
   el.innerHTML = `<div class="page">
     <h1 class="h-page">Mes recherches</h1>
     ${
@@ -23,17 +33,40 @@ export async function render(el) {
     const del = e.target.closest('[data-del]');
     if (del) {
       const li = del.closest('li');
+      const id = li.dataset.id;
+      if (pendingDeletes.has(id)) return;
       del.disabled = true;
-      try {
-        await api.del(`/search/${li.dataset.id}`);
+      li.hidden = true;
+      const commit = () => {
+        api.del(`/search/${id}`).catch((err) => {
+          li.hidden = false;
+          del.disabled = false;
+          toastError(err);
+        });
+      };
+      const timer = setTimeout(() => {
+        pendingDeletes.delete(id);
         li.remove();
-      } catch (err) {
-        del.disabled = false;
-        toastError(err);
-      }
+        commit();
+      }, UNDO_MS);
+      pendingDeletes.set(id, { timer, commit });
+      toast('Recherche supprimée.', {
+        ms: UNDO_MS,
+        action: 'Annuler',
+        onAction: () => {
+          const entry = pendingDeletes.get(id);
+          if (!entry) return;
+          clearTimeout(entry.timer);
+          pendingDeletes.delete(id);
+          li.hidden = false;
+          del.disabled = false;
+        },
+      });
     }
     const clear = e.target.closest('[data-clear]');
     if (clear && confirm('Effacer toutes tes recherches ? Tes avis sur les jeux sont conservés.')) {
+      for (const entry of pendingDeletes.values()) clearTimeout(entry.timer);
+      pendingDeletes.clear();
       clear.disabled = true;
       try {
         await api.del('/search');
@@ -44,7 +77,12 @@ export async function render(el) {
       }
     }
   };
+  window.addEventListener('pagehide', flushAll);
   $('a', el)?.focus({ preventScroll: true });
+  return () => {
+    window.removeEventListener('pagehide', flushAll);
+    flushAll();
+  };
 }
 
 /** Ce que la personne a pensé des jeux proposés, une fois essayés. */

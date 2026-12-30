@@ -92,20 +92,61 @@ function mountGrid(box, items, { empty, prices = false, removable = null, sort =
   $('select[name=sort]', box)?.addEventListener('change', (e) => ((opts.sort = e.target.value), paint()));
   $('select[name=platform]', box)?.addEventListener('change', (e) => ((opts.platform = Number(e.target.value)), paint()));
   if (removable) {
-    box.addEventListener('click', async (e) => {
+    const pending = new Map(); // ref → { timer, commit }
+    const flushAll = () => {
+      for (const [ref, entry] of [...pending]) {
+        clearTimeout(entry.timer);
+        pending.delete(ref);
+        entry.commit();
+      }
+    };
+    window.addEventListener('pagehide', flushAll);
+    box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-remove]');
       if (!b) return;
       const it = items.find((i) => i.ref === b.dataset.remove);
-      b.disabled = true;
-      try {
-        await removable(it);
-        items = items.filter((i) => i !== it);
-        paint();
-      } catch (err) {
-        b.disabled = false;
-        toastError(err);
-      }
+      if (!it || pending.has(it.ref)) return;
+      const idx = items.indexOf(it);
+      items = items.filter((i) => i !== it);
+      paint();
+      const commit = () => {
+        Promise.resolve(removable(it)).catch((err) => {
+          items.splice(Math.min(idx, items.length), 0, it);
+          paint();
+          toastError(err);
+        });
+      };
+      const timer = setTimeout(() => {
+        pending.delete(it.ref);
+        commit();
+      }, 5000);
+      pending.set(it.ref, { timer, commit });
+      toast(`« ${it.title} » retiré de la liste.`, {
+        ms: 5000,
+        action: 'Annuler',
+        onAction: () => {
+          const entry = pending.get(it.ref);
+          if (!entry) return;
+          clearTimeout(entry.timer);
+          pending.delete(it.ref);
+          if (!items.some((x) => x.ref === it.ref)) {
+            items.splice(Math.min(idx, items.length), 0, it);
+            paint();
+          }
+        },
+      });
     });
+    return {
+      remove(ref) {
+        items = items.filter((i) => i.ref !== ref);
+        $(`.grid [data-ref="${CSS.escape(ref)}"]`, box)?.remove();
+        if (!items.length) paint();
+      },
+      cleanup() {
+        window.removeEventListener('pagehide', flushAll);
+        flushAll();
+      },
+    };
   }
   return {
     remove(ref) {
@@ -113,6 +154,7 @@ function mountGrid(box, items, { empty, prices = false, removable = null, sort =
       $(`.grid [data-ref="${CSS.escape(ref)}"]`, box)?.remove();
       if (!items.length) paint();
     },
+    cleanup() {},
   };
 }
 
@@ -178,7 +220,7 @@ async function customList(box, id) {
         <button type="button" class="link danger" data-delete>Supprimer la liste</button>
       </div>
     </header><div data-grid></div>`;
-  mountGrid($('[data-grid]', box), l.items, {
+  const grid = mountGrid($('[data-grid]', box), l.items, {
     empty: 'Cette liste est vide. Ajoute des jeux depuis leur fiche, bouton « Listes ».',
     prices: true,
     removable: (it) => api.del(`/lists/${l.id}/items/${it.id}`),
@@ -210,6 +252,7 @@ async function customList(box, id) {
       toastError(err);
     }
   });
+  return () => grid.cleanup();
 }
 
 function bars(list, label = (x) => x.label) {
