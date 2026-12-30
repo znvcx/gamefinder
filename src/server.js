@@ -6,6 +6,7 @@ import { db, q } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, startAuthCleanup, stopAuthCleanup } from './lib/auth.js';
 import { startCacheCleanup, stopCacheCleanup } from './lib/cached.js';
 import { router as authRoutes } from './routes/auth.js';
+import { startTelemetry } from './services/telemetry.js';
 import { adminExists } from './services/users.js';
 import { router as catalogRoutes } from './routes/catalog.js';
 import { router as searchRoutes } from './routes/search.js';
@@ -203,6 +204,9 @@ startCacheCleanup();
 startMailScheduler({ refresh: refreshAlerts });
 // Comptes invités de la démonstration arrivés au bout de leur durée de vie.
 startGuestCleanup();
+
+// Statistiques communes : une fois par semaine, seulement si l'administrateur a dit oui.
+startTelemetry();
 
 let stopping = false;
 function shutdown(signal, code = 0) {

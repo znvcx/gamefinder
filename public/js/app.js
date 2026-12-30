@@ -26,6 +26,7 @@ import * as upcoming from './views/upcoming.js';
 import * as match from './views/match.js';
 import * as alertsView from './views/alerts.js';
 import { footer } from './footer.js';
+import { mountTelemetryAsk } from './telemetry.js';
 import { guestBanner } from './demo.js';
 
 const UUID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
@@ -292,6 +293,27 @@ async function route() {
     currentKey = null;
     app.innerHTML = '';
     cleanup = (await auth.render(app)) || null;
+    return;
+  }
+  // Question à l'administrateur, seule à l'écran, tant qu'il n'a pas répondu.
+  if (state.me.telemetryAsk) {
+    if (currentKey === 'telemetry') return;
+    cleanup?.();
+    cleanup = null;
+    shellCleanup?.();
+    shellCleanup = null;
+    currentKey = 'telemetry';
+    ambient(null);
+    document.title = state.about.name;
+    app.innerHTML = `<div class="tele-brand"><span class="brand">${wordmark(state.about.name)}</span></div><main></main>`;
+    window.scrollTo({ top: 0 });
+    await mountTelemetryAsk($('main', app), async (answered) => {
+      if (answered) state.me = await api.get('/auth/me').catch(() => ({ ...state.me, telemetryAsk: false }));
+      else state.me.telemetryAsk = false;
+      currentKey = null;
+      app.innerHTML = '';
+      route();
+    });
     return;
   }
   if (!$('#view')) shell();

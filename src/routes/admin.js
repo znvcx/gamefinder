@@ -26,6 +26,7 @@ import { config } from '../config.js';
 import { createResetToken } from '../services/users.js';
 import { AGE_CHOICES } from '../services/ages.js';
 import { sendMail, mailSettings } from '../services/mail.js';
+import { telemetryStatus, setTelemetry } from '../services/telemetry.js';
 
 export const router = Router();
 
@@ -54,6 +55,14 @@ router.get('/', (_req, res) => {
     },
     env: { setupCode: !!config.setupCode, rawgFromEnv: !!config.rawgKey, allowPrivateUrls: config.allowPrivateUrls, sso: !!config.sso.header },
   });
+});
+
+// ---------------------------------------------------------------- participation aux statistiques communes
+
+router.get('/telemetry', (_req, res) => res.json(telemetryStatus()));
+router.post('/telemetry', (req, res) => {
+  if (typeof req.body.enabled !== 'boolean') throw new HttpError(400, 'Réponds par oui ou par non.');
+  res.json(setTelemetry(req.body.enabled));
 });
 
 // ---------------------------------------------------------------- panneau de configuration dynamique

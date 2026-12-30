@@ -13,7 +13,7 @@ console.log(`Faux RAWG et CheapShark sur ${mock.base}`);
 const app = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, DATA_DIR: process.env.DATA_DIR || path.join(root, 'data-mock'), ...mock.env, ALLOW_PRIVATE_URLS: 'true' },
+  env: { ...process.env, DATA_DIR: process.env.DATA_DIR || path.join(root, 'data-mock'), ...mock.env, ALLOW_PRIVATE_URLS: 'true', TELEMETRY_URL: '' },
 });
 const stop = () => {
   app.kill();

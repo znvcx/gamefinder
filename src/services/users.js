@@ -8,6 +8,7 @@ import { userLimits } from './limits.js';
 import { userPlatforms } from './marks.js';
 import { sanitizePrefs } from '../reco/taste.js';
 import { enginesFor, usedToday, listEngines, hasInstanceAccess, canUseOwnKeys } from './engines.js';
+import { askTelemetry } from './telemetry.js';
 import { guestTtlMs } from './demo.js';
 
 export const adminExists = () => !!q.one("SELECT 1 FROM users WHERE role = 'admin' AND disabled = 0");
@@ -24,6 +25,7 @@ export function mePayload(userId) {
     u.id
   );
   return {
+    telemetryAsk: askTelemetry(u.role === 'admin'),
     user: {
       id: u.uuid,
       email: u.email,

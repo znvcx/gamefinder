@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-28",
+    "date": "2026-12-30",
     "changes": [
+      "Si tu administres une instance, tu choisis si elle est comptée dans les statistiques communes. Rien n'est envoyé sans ton accord.",
       "Les mises à jour et la restauration d'une sauvegarde de l'application sont plus fiables.",
       "Quand tu rattaches ton compte, tes matchs et tes réglages te suivent mieux ; pense à confirmer de nouveau les notifications par e-mail.",
       "Le suivi des e-mails déjà envoyés est conservé plus longtemps, pour mieux éviter les doublons.",
