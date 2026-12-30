@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { money, convert, currencyForLanguage, convertPriceObj } from '../src/services/currency.js';
 import { changes } from '../src/services/alerts.js';
+import { limitHits } from '../src/services/limits.js';
 import { parseLanguages, steamInfoByAppId } from '../src/services/steaminfo.js';
 import { config } from '../src/config.js';
 import { parseSteamInput } from '../src/services/steamimport.js';
@@ -35,6 +36,12 @@ test('devises : formatage EUR, CHF, USD et conversion', () => {
   assert.equal(p.price, 8.5);
   assert.equal(p.retail, 17);
   assert.equal(p.low, 4.25);
+});
+
+test('limites : un mot saisi avec un trait d’union reconnaît l’étiquette', () => {
+  const game = { tags: ['sci-fi'], genres: [] };
+  assert.deepEqual(limitHits(game, { keys: [], words: ['sci-fi'] }), ['sci-fi']);
+  assert.deepEqual(limitHits(game, { keys: [], words: ['sci fi'] }), ['sci fi']);
 });
 
 test('alertes : pas de fausse alerte lors d’un changement de devise, prix cible et réarmement', () => {

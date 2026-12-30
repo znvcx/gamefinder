@@ -29,6 +29,9 @@ export const mergeLimits = (list) => ({
   words: [...new Set(list.flatMap((l) => l.words))].slice(0, 30),
 });
 
+// Étiquettes et mots saisis s'écrivent pareil : « sci-fi » doit reconnaître l'étiquette « sci-fi ».
+const plain = (s) => norm(s).replace(/-/g, ' ');
+
 const found = (tags, word) => {
   const re = new RegExp(`(^|[^a-z])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?([^a-z]|$)`);
   return tags.some((t) => re.test(t));
@@ -37,9 +40,9 @@ const found = (tags, word) => {
 /** Libellés des limites que ce jeu touche (vide = rien de repéré). */
 export function limitHits(d, limits) {
   if (!hasLimits(limits)) return [];
-  const tags = [...(d?.tags || []), ...(d?.genres || [])].map((t) => norm(t).replace(/-/g, ' '));
+  const tags = [...(d?.tags || []), ...(d?.genres || [])].map(plain);
   const hits = limits.keys.filter((k) => LIMITS[k].words.some((w) => found(tags, w))).map((k) => LIMITS[k].label);
-  return [...hits, ...limits.words.filter((w) => found(tags, norm(w)))];
+  return [...hits, ...limits.words.filter((w) => found(tags, plain(w)))];
 }
 
 /** Consigne pour l'IA (en anglais, comme le reste des consignes). */
