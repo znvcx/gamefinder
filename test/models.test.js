@@ -99,6 +99,19 @@ test('la clé enregistrée relit la liste, mais ne part pas vers une autre adres
   assert.equal(keys.at(-1), '');
 });
 
+test('modifier le fournisseur ou l’adresse d’un moteur n’emporte pas sa clé', async () => {
+  const add = await call('POST', '/admin/engines', { provider: 'openai_compatible', model: 'alpha', baseUrl, apiKey: 'cle-secrete-3' });
+  const id = add.data.id;
+  const same = await call('PATCH', `/admin/engines/${id}`, { model: 'zeta' });
+  assert.equal(same.data.keyHint, add.data.keyHint, 'même adresse : la clé reste');
+  assert.equal((await call('PATCH', `/admin/engines/${id}`, { provider: 'anthropic' })).status, 400, 'autre fournisseur : clé exigée');
+  const moved = await call('PATCH', `/admin/engines/${id}`, { baseUrl: baseUrl.replace('/v1', '/ailleurs') });
+  assert.equal(moved.status, 200, JSON.stringify(moved.data));
+  assert.equal(moved.data.keyHint, null);
+  await call('POST', `/admin/engines/${id}/test`);
+  assert.equal(keys.at(-1), '');
+});
+
 test('un fournisseur absent de la liste est refusé, même s’il porte le nom d’une propriété d’objet', async () => {
   for (const provider of ['constructor', 'toString', '__proto__']) {
     assert.equal((await call('POST', '/admin/engines', { provider, model: 'x', apiKey: 'cle-bidon-longue' })).status, 400, provider);

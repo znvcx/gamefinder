@@ -82,7 +82,7 @@ async function validate(body, existing) {
     await assertPublicUrl(baseUrl);
   }
   const apiKey = body.apiKey === undefined ? undefined : cleanText(body.apiKey, 400);
-  if (!existing && !apiKey && provider !== 'openai_compatible') throw new HttpError(400, 'Colle la clé API du fournisseur.');
+  if (existing?.provider !== provider && !apiKey && provider !== 'openai_compatible') throw new HttpError(400, 'Colle la clé API du fournisseur.');
   const price = (v) => (v === '' || v == null ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
   return {
     provider,
@@ -123,16 +123,21 @@ export async function updateEngine(userId, engineUuid, body) {
   const row = findOwned(userId, engineUuid);
   const v = await validate(body, row);
   const keyChanged = v.apiKey !== undefined && v.apiKey !== '';
+  // Autre fournisseur ou autre adresse sans nouvelle clé : l'ancienne est oubliée, elle ne doit pas partir ailleurs.
+  const dropKey = !keyChanged && (v.provider !== row.provider || v.baseUrl !== row.base_url) ? 1 : 0;
   q.run(
     `UPDATE ai_engines SET provider = ?, model = ?, label = ?, base_url = ?, price_in = ?, price_out = ?,
-       api_key_enc = COALESCE(?, api_key_enc), key_hint = COALESCE(?, key_hint), status = 'ok', last_error = NULL WHERE id = ?`,
+       api_key_enc = CASE WHEN ? THEN NULL ELSE COALESCE(?, api_key_enc) END,
+       key_hint = CASE WHEN ? THEN NULL ELSE COALESCE(?, key_hint) END, status = 'ok', last_error = NULL WHERE id = ?`,
     v.provider,
     v.model,
     v.label,
     v.baseUrl,
     v.priceIn,
     v.priceOut,
+    dropKey,
     keyChanged ? encrypt(v.apiKey, engineKeyContext(row.uuid)) : null,
+    dropKey,
     keyChanged ? keyHint(v.apiKey) : null,
     row.id
   );

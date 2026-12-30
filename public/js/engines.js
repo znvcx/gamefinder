@@ -128,6 +128,7 @@ export async function mountEngines(box, { base, engines, onChange = () => {} }) 
       const apiKey = f.apiKey.value.trim();
       const baseUrl = f.baseUrl.value.trim();
       const stored = e && e.provider === provider && (!p.custom || e.baseUrl === baseUrl);
+      f.apiKey.placeholder = stored ? `Inchangée (${e.keyHint || ''})` : 'Colle ta clé ici';
       const sign = JSON.stringify([provider, apiKey, p.custom ? baseUrl : '']);
       if (sign === asked) return;
       asked = sign;
