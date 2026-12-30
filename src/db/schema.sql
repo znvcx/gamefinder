@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS searches (
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS searches_user ON searches (user_id, created_at DESC);
+-- Affinages d'une recherche : comptés dans l'historique, et détachés à chaque suppression.
+CREATE INDEX IF NOT EXISTS searches_parent ON searches (parent_id);
 
 -- Consommation IA (jetons et coût estimé) par appel.
 CREATE TABLE IF NOT EXISTS usage (
@@ -123,6 +125,7 @@ CREATE TABLE IF NOT EXISTS usage (
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS usage_created ON usage (created_at);
+CREATE INDEX IF NOT EXISTS usage_user ON usage (user_id, created_at);
 
 -- Requêtes envoyées à RAWG, par mois (l'offre gratuite en accorde 20 000).
 CREATE TABLE IF NOT EXISTS api_calls (

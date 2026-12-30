@@ -41,6 +41,13 @@ test('une ancienne base mise à niveau a les colonnes et les index d’une base 
   assert.deepEqual(indexes(db), indexes(fresh));
 });
 
+// L'historique et la consommation IA comptent ligne par ligne : sans index, chaque ligne relit toute la table.
+test('les comptages de l’historique et de la consommation passent par un index', () => {
+  const plan = (query) => db.prepare(`EXPLAIN QUERY PLAN ${query}`).all().map((r) => r.detail).join('\n');
+  assert.match(plan('SELECT COUNT(*) FROM searches WHERE parent_id = 1'), /searches_parent/);
+  assert.match(plan('SELECT (SELECT COUNT(*) FROM usage g WHERE g.user_id = u.id AND g.instance_ai = 1) FROM users u'), /usage_user/);
+});
+
 test('les données sont reprises et la version de la base est notée', () => {
   assert.deepEqual(db.prepare('SELECT rating FROM marks ORDER BY game_id').all().map((r) => r.rating), [9, 7, 3]);
   assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'registrationMode'").get().value, '"closed"');
