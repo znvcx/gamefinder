@@ -56,7 +56,8 @@ export function ratingFrom(value, scale) {
   return Math.min(10, Math.max(1, Math.round((v / scale) * 10)));
 }
 const scaleOf = (values) => {
-  const max = Math.max(0, ...values.map((v) => Number(String(v).replace(',', '.'))).filter(Number.isFinite));
+  // Sans « ... » : un très gros fichier déborderait la pile avant le message « trop de jeux ».
+  const max = values.map((v) => Number(String(v).replace(',', '.'))).filter(Number.isFinite).reduce((a, b) => Math.max(a, b), 0);
   return [5, 10, 20, 100].find((s) => max <= s) || null;
 };
 const WISH = /wish|souhait|a jouer|envie|backlog|plan/;
@@ -79,7 +80,7 @@ function fromExport(text) {
   const data = jsonParse(text, null);
   // Un export de la première version donne -1, 1 ou 2 : on le traduit sur 10.
   const note = (r) => (data?.ratingScale === 10 ? (isRating(r) ? r : null) : legacyRating(r));
-  return (Array.isArray(data?.marks) ? data.marks : []).map((m) => ({
+  return (Array.isArray(data?.marks) ? data.marks : []).filter(Boolean).map((m) => ({
     id: Number.isInteger(m.gameId) && m.gameId > 0 ? m.gameId : null,
     title: cleanText(m.title, 160),
     year: Number(m.year) || null,

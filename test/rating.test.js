@@ -7,7 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startApp } from './helpers.mjs';
 import { catalog } from '../scripts/mock-rawg.mjs';
-import { ratingFrom } from '../src/services/import.js';
+import { ratingFrom, readFile } from '../src/services/import.js';
 
 const id = (title) => catalog.find((g) => g.title === title).id;
 let app;
@@ -59,7 +59,12 @@ test('import : échelles quelconques, et exports de la première version traduit
   assert.equal(exp.ratingScale, 10);
 });
 
-test('une base de la version 0.1 est convertie au démarrage', async () => {
+test('import : un fichier mal formé ou démesuré est refusé avec un message clair', () => {
+  assert.throws(() => readFile({ text: '{"marks":[null]}' }), { status: 400 });
+  assert.throws(() => readFile({ text: `titre,note\n${'Hades,4\n'.repeat(200_000)}` }), { status: 400 });
+});
+
+test('une base de la version 0.1 est convertie au démarrage',async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamefinder-v1-'));
   try {
     const first = await startApp({ DATA_DIR: dir });

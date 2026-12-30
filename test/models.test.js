@@ -99,7 +99,14 @@ test('la clé enregistrée relit la liste, mais ne part pas vers une autre adres
   assert.equal(keys.at(-1), '');
 });
 
-test('le tarif du catalogue passe devant la grille', async () => {
+test('un fournisseur absent de la liste est refusé, même s’il porte le nom d’une propriété d’objet', async () => {
+  for (const provider of ['constructor', 'toString', '__proto__']) {
+    assert.equal((await call('POST', '/admin/engines', { provider, model: 'x', apiKey: 'cle-bidon-longue' })).status, 400, provider);
+    assert.equal((await call('POST', '/admin/engines/models', { provider, apiKey: 'cle-bidon-longue' })).status, 400, provider);
+  }
+});
+
+test('le tarif du catalogue passe devant la grille',async () => {
   const add = await call('POST', '/admin/engines', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'cle-bidon-longue' });
   const e = add.data;
   assert.deepEqual(e.price, { input: 3, output: 15, source: 'openrouter' });

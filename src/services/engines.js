@@ -53,7 +53,7 @@ function findOwned(userId, engineUuid) {
  */
 export async function availableModels(userId, body) {
   const provider = String(body.provider ?? '');
-  if (!PROVIDERS[provider]) throw new HttpError(400, 'Choisis un fournisseur dans la liste.');
+  if (!Object.hasOwn(PROVIDERS, provider))throw new HttpError(400, 'Choisis un fournisseur dans la liste.');
   const custom = provider === 'openai_compatible';
   const baseUrl = custom ? cleanText(body.baseUrl, 300) : null;
   if (custom && !baseUrl) throw new HttpError(400, "Indique d'abord l'adresse du serveur.");
@@ -72,7 +72,7 @@ export async function availableModels(userId, body) {
 
 async function validate(body, existing) {
   const provider = String(body.provider ?? existing?.provider ?? '');
-  if (!PROVIDERS[provider]) throw new HttpError(400, 'Choisis un fournisseur dans la liste.');
+  if (!Object.hasOwn(PROVIDERS, provider))throw new HttpError(400, 'Choisis un fournisseur dans la liste.');
   const model = cleanText(body.model ?? existing?.model ?? PROVIDERS[provider].models[0] ?? '', 120);
   if (!model) throw new HttpError(400, 'Indique le nom du modèle.');
   let baseUrl = null;
