@@ -10,9 +10,12 @@ import { storedGame } from '../services/marks.js';
 import { intentChips, sanitizeIntent } from '../reco/intent.js';
 import { ageAllowed } from '../services/ages.js';
 import { getSetting } from '../services/settings.js';
+import { userCurrency } from '../services/currency.js';
 import { config } from '../config.js';
+import { denyGuests } from '../services/demo.js';
 
 export const router = Router();
+router.use(denyGuests);
 export const publicRouter = Router();
 
 const KINDS = ['search', 'list', 'game'];
@@ -80,9 +83,10 @@ function lastPitch(userId, ref) {
 }
 
 export function sharedPayload(token, { visitorMaxAge = null } = {}) {
-  const sh = q.one('SELECT s.*, u.name AS owner, u.prefs AS owner_prefs, u.disabled FROM shares s JOIN users u ON u.id = s.user_id WHERE s.token = ?', String(token));
+  const sh = q.one('SELECT s.*, u.name AS owner, u.language AS owner_language, u.prefs AS owner_prefs, u.disabled FROM shares s JOIN users u ON u.id = s.user_id WHERE s.token = ?', String(token));
   if (!sh || sh.disabled) return null;
   const ownerPrefs = jsonParse(sh.owner_prefs, {});
+  const ownerCurrency = userCurrency({ language: sh.owner_language, prefs: ownerPrefs });
   const showName = typeof ownerPrefs.shareShowName === 'boolean' ? ownerPrefs.shareShowName : getSetting('features.shareShowNameByDefault') === true;
   const base = { kind: sh.kind, owner: showName ? sh.owner : 'un joueur', createdAt: sh.created_at };
   const allow = (it) => !it.adult && ageAllowed(it, visitorMaxAge);
@@ -95,7 +99,7 @@ export function sharedPayload(token, { visitorMaxAge = null } = {}) {
       ...base,
       title: row.prompt,
       summary: intent.summary,
-      chips: intentChips(intent),
+      chips: intentChips(intent, ownerCurrency),
       intro: results.intro || '',
       items: (results.items || []).filter(allow).map((i) => publicItem(i, { pitch: i.pitch || '', hook: i.hook || '', score: i.score || null })),
     };
@@ -119,10 +123,16 @@ const previewImg = (path) => (path && /^(?:games|screenshots)\/[\w./-]+$/.test(p
 
 /** Aperçu Open Graph / Twitter côté serveur (les robots ne lisent pas les ancres #/...). */
 export function sharePreviewHandler(req, res) {
-  const token = String(req.params.token || '');
-  const data = sharedPayload(token, { visitorMaxAge: req.user?.max_age ?? null });
   // Un partage reste personnel : aperçu pour les messageries, mais jamais dans un moteur de recherche.
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  try {
+    rateLimit(`shared:${req.ip}`, 120, 60_000, 'Trop de pages ouvertes en une minute.');
+  } catch (err) {
+    res.status(err.status || 429).type('html').send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Trop de requêtes</title><body><p>${escHtml(err.message)}</p></body></html>`);
+    return;
+  }
+  const token = String(req.params.token || '');
+  const data = sharedPayload(token, { visitorMaxAge: req.user?.max_age ?? null });
   if (!data) {
     res.status(404).type('html').send('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lien introuvable</title><body><p>Ce lien de partage n’existe pas ou n’est plus actif.</p></body></html>');
     return;

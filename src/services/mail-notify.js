@@ -19,6 +19,7 @@ import { mailEnabled, mailSettings, sendMail } from './mail.js';
 
 export const MAIL_MODES = ['off', 'instant', 'daily'];
 const HOUR = 3_600_000;
+const CONFIRM_TTL_MS = 48 * HOUR;
 const INSTANT_GAP_MS = 5 * 60_000; // des alertes proches partent ensemble, dans un seul message
 const MAX_TRIES = 5;
 const PER_RUN = 40; // messages au plus par passage
@@ -48,10 +49,10 @@ export const unsubscribeUrl = (userId) => link(`/api/mail/unsubscribe?u=${userId
 
 const userRow = (id) => q.one('SELECT * FROM users WHERE id = ?', id);
 
-/** { mode, confirmedEmail } : « off » tant que rien n'a été demandé et confirmé. */
+/** { mode, confirmedEmail, updatedAt } : « off » tant que rien n'a été demandé et confirmé. */
 export function getMailPrefs(userId) {
-  const r = q.one('SELECT mode, confirmed_email FROM mail_prefs WHERE user_id = ?', userId);
-  return { mode: MAIL_MODES.includes(r?.mode) ? r.mode : 'off', confirmedEmail: r?.confirmed_email || '' };
+  const r = q.one('SELECT mode, confirmed_email, updated_at FROM mail_prefs WHERE user_id = ?', userId);
+  return { mode: MAIL_MODES.includes(r?.mode) ? r.mode : 'off', confirmedEmail: r?.confirmed_email || '', updatedAt: r?.updated_at || '' };
 }
 
 function writePrefs(userId, mode, confirmedEmail = null) {
@@ -83,7 +84,9 @@ export async function requestMailMode(user, mode) {
     return { mode, pending: false };
   }
   const s = mailSettings();
-  const url = link(`/api/mail/confirm?u=${user.id}&m=${mode}&t=${sign('confirm', user.id, lower(user.email), mode)}`);
+  const exp = Date.now() + CONFIRM_TTL_MS;
+  const token = sign('confirm', user.id, lower(user.email), mode, exp, prefs.updatedAt);
+  const url = link(`/api/mail/confirm?u=${user.id}&m=${mode}&t=${token}&e=${exp}`);
   await sendMail({
     to: user.email,
     subject: `Confirme tes notifications par e-mail sur ${s.appName || 'l’application'}`,
@@ -248,9 +251,12 @@ mailPublicRouter.get('/unsubscribe', (req, res) => {
 mailPublicRouter.get('/confirm', (req, res) => {
   const id = Number(req.query.u);
   const mode = String(req.query.m);
+  const exp = Number(req.query.e);
   const u = Number.isInteger(id) ? userRow(id) : null;
-  if (!u || !['instant', 'daily'].includes(mode) || !check(req.query.t, sign('confirm', id, lower(u.email), mode))) {
-    return page(res, 400, 'Lien invalide', 'Ce lien de confirmation n’est plus valable (l’adresse du compte a peut-être changé). Demande-le de nouveau depuis tes réglages.');
+  const prefs = u ? getMailPrefs(id) : null;
+  const validExp = Number.isInteger(exp) && exp > Date.now();
+  if (!u || !validExp || !['instant', 'daily'].includes(mode) || !check(req.query.t, sign('confirm', id, lower(u.email), mode, exp, prefs.updatedAt))) {
+    return page(res, 400, 'Lien invalide', 'Ce lien de confirmation a expiré ou n’est plus valable. Demande-le de nouveau depuis tes réglages.');
   }
   writePrefs(id, mode, u.email);
   page(res, 200, 'C’est confirmé', mode === 'daily' ? 'Tu recevras un résumé par jour.' : 'Tu recevras les notifications par e-mail, regroupées si elles arrivent ensemble.');

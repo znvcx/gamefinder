@@ -18,9 +18,11 @@ import { resultItem } from '../reco/pipeline.js';
 import { parseId, allowedGame } from '../services/catalog.js';
 import { computedVerdict, evaluateVerdict, createProgram } from '../services/play.js';
 import { MODES } from '../../public/js/vocab.js';
+import { denyGuests } from '../services/demo.js';
 
 export { computedVerdict };
 export const router = Router();
+router.use(['/recos', '/match'], denyGuests);
 
 const modeOf = (v) => (Object.hasOwn(MODES, String(v)) ? v : null);
 const hoursOf = (v) => (Number(v) > 0 ? clamp(Number(v), 1, 500) : null);

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { guestsToday } from '../services/demo.js';
+import { guestsToday, denyGuests } from '../services/demo.js';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -29,6 +29,7 @@ import { sendMail, mailSettings } from '../services/mail.js';
 import { telemetryStatus, setTelemetry } from '../services/telemetry.js';
 
 export const router = Router();
+router.use(denyGuests);
 
 router.get('/', (_req, res) => {
   const usage = q.one(

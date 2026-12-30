@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "Le budget de recherche suit désormais ta devise, la navigation est plus fiable, les liens de confirmation d'e-mail sont mieux encadrés et le panneau de configuration est plus clair à maintenir.",
       "La recherche rapide et le suivi des prix sont plus faciles à utiliser avec un lecteur d'écran.",
       "L'historique de tes recherches s'affiche et s'efface plus vite, tout comme le suivi de la consommation côté administration.",
       "L'accueil te demande à nouveau où tu en es dans les jeux que tu n'as pas mis à jour depuis un moment.",

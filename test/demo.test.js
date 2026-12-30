@@ -140,3 +140,64 @@ test('nettoyage : les invités inactifs ou sans session disparaissent avec leurs
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   } catch {}
 });
+
+test('toute route modifiante protégée est classée « invité autorisé » ou « refusé »', async () => {
+  const routesDir = path.resolve(import.meta.dirname, '..', 'src', 'routes');
+  // Routes modifiantes volontairement ouvertes aux invités de démonstration (avec leur préfixe monté dans server.js).
+  const GUEST_ALLOWED = new Set([
+    'POST /search',
+    'DELETE /search/:id',
+    'DELETE /search',
+    'POST /lists',
+    'PATCH /lists/:id',
+    'DELETE /lists/:id',
+    'PUT /lists/:id/items/:game',
+    'DELETE /lists/:id/items/:game',
+    'PATCH /me',
+    'DELETE /me',
+    'DELETE /me/sessions/:id',
+    'DELETE /me/sessions',
+    'PUT /me/targets/:gameId',
+    'DELETE /me/targets/:gameId',
+    'POST /me/onboarding-event',
+    'PUT /progress/:id',
+    'DELETE /progress/:id',
+    'POST /alerts/read',
+    'POST /choose',
+    'POST /verdict/:id',
+    'POST /program',
+    'POST /game/:id/translate',
+    'PUT /marks/:id',
+    'POST /welcome',
+  ]);
+  const MOUNT_PREFIX = {
+    'admin.js': '/admin',
+    'shares.js': '/shares',
+    'me.js': '/me',
+    'lists.js': '/lists',
+    'search.js': '/search',
+    'play.js': '',
+    'catalog.js': '',
+  };
+  const foundDenied = [];
+  const unclassified = [];
+  for (const [file, prefix] of Object.entries(MOUNT_PREFIX)) {
+    const src = fs.readFileSync(path.join(routesDir, file), 'utf8');
+    const wholeDenied = /router\.use\(\s*denyGuests\s*\)/.test(src);
+    const deniedPrefixes = [...src.matchAll(/router\.use\(\s*\[([^\]]+)\]\s*,\s*denyGuests\s*\)/g)]
+      .flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
+    for (const m of src.matchAll(/^router\.(post|put|patch|delete)\(\s*'([^']+)'/gm)) {
+      const method = m[1].toUpperCase();
+      const sub = m[2];
+      const full = `${prefix}${sub === '/' ? '' : sub}` || '/';
+      const isDenied = wholeDenied || deniedPrefixes.some((p) => sub === p || sub.startsWith(`${p}/`));
+      if (isDenied) {
+        foundDenied.push(`${method} ${full}`);
+      } else if (!GUEST_ALLOWED.has(`${method} ${full}`)) {
+        unclassified.push(`${method} ${full} (${file})`);
+      }
+    }
+  }
+  assert.ok(foundDenied.length > 0, 'des routes refusées aux invités doivent être déclarées sur les routeurs');
+  assert.deepEqual(unclassified, [], `routes modifiantes non classées pour les invités : ${unclassified.join(', ')}`);
+});

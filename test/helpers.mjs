@@ -66,9 +66,13 @@ export async function startApp(env = {}) {
     client,
     errors: () => errors,
     async stop() {
-      const gone = new Promise((r) => child.once('exit', r));
-      child.kill();
-      await gone;
+      if (child.exitCode === null && child.signalCode === null) {
+        const gone = new Promise((r) => child.once('exit', r));
+        child.kill();
+        await gone;
+      } else if (errors) {
+        console.error(`[test] arrêt anticipé de l'application (code ${child.exitCode}, signal ${child.signalCode})\n${errors}`);
+      }
       mock.close();
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     },

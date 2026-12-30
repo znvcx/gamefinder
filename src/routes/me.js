@@ -14,8 +14,10 @@ import { sanitizePlatforms, ensureGame, storedGame } from '../services/marks.js'
 import { sanitizePrefs } from '../reco/taste.js';
 import { userCurrency, isCurrency } from '../services/currency.js';
 import { importSteamLibrary } from '../services/steamimport.js';
+import { denyGuests } from '../services/demo.js';
 
 export const router = Router();
+router.use(['/import', '/steam', '/engines', '/password', '/email', '/link'], denyGuests);
 
 router.patch('/', (req, res) => {
   const b = req.body;

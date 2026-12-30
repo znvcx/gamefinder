@@ -10,7 +10,7 @@ Express 5 ─ routes/     auth, catalog, search, me, lists, shares, play, admin
    │        reco/       intent → retrieve → rank → pipeline, et taste (profil)
    │        rawg/       client (cache SQLite, débit), api, normalize
    │        llm/        fournisseurs (Anthropic, OpenAI et compatibles, Gemini)
-   │        services/   configuration, moteurs IA, avis (marks), parties (progress), prix, alertes, âges, limites, à plusieurs (social), sélection sans IA (suggest), import, e-mail (mail, via Mailgun)
+   │        services/   configuration, moteurs IA, avis (marks), parties (progress), prix, alertes, âges, limites, à plusieurs (social), sélection sans IA (suggest), import, e-mail (mail, via Mailgun), statistiques (telemetry)
    │        lib/        sessions, chiffrement, mots de passe, requêtes sortantes, cache
    ▼
 SQLite (node:sqlite)

@@ -1,7 +1,7 @@
 // Le moteur de suggestion sans réseau : compréhension de la phrase et recoupement de la réponse de l'IA.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heuristicIntent, sanitizeIntent } from '../src/reco/intent.js';
+import { heuristicIntent, sanitizeIntent, intentChips } from '../src/reco/intent.js';
 import { sanitizePicks, expandPlatforms } from '../src/reco/rank.js';
 import { sanitizePrefs, editionKey, tasteScore, groupScore, quality, favourites } from '../src/reco/taste.js';
 
@@ -107,4 +107,12 @@ test('rétrocompatibilité des machines : PS5 et Xbox Series incluent la génér
   assert.deepEqual(expandPlatforms([187]), [187, 18]);
   assert.deepEqual(expandPlatforms([186]), [186, 1]);
   assert.deepEqual(expandPlatforms([7]), [7]);
+});
+
+test('étiquette de budget : adapte le symbole à la devise demandée', () => {
+  const intent = sanitizeIntent({ priceMax: 20 });
+  assert.equal(intentChips(intent, 'EUR').find((c) => c.kind === 'price')?.label, 'Moins de 20 € sur PC');
+  assert.equal(intentChips(intent, 'CHF').find((c) => c.kind === 'price')?.label, 'Moins de 20 CHF sur PC');
+  assert.equal(intentChips(intent, 'USD').find((c) => c.kind === 'price')?.label, 'Moins de 20 $ sur PC');
+  assert.equal(intentChips(sanitizeIntent({ priceMax: 0 }), 'EUR').find((c) => c.kind === 'price')?.label, 'Gratuit');
 });

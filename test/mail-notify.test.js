@@ -279,3 +279,22 @@ test('une alerte de l’application devient un e-mail pour qui l’a demandé, u
   assert.equal(sent.at(-1).to, 'lou@test.fr');
   assert.equal(sent.at(-1).subject, '« Hades » passe à 5,00 $ chez Steam.');
 });
+
+test('lien de confirmation : expiré ou invalidé après désinscription / arrêt', async () => {
+  const id = addUser('noa');
+  const r = await (await put('/api/me/mail', id, { mode: 'instant' })).json();
+  assert.equal(r.pending, true);
+  const url = linkIn(sent.at(-1).text, '/api/mail/confirm');
+  assert.ok(url.includes('&e='), 'le lien inclut une date d’expiration');
+
+  // Modifier la date d’expiration invalide la signature.
+  const tamperedExp = url.replace(/e=\d+/, `e=${Date.now() + 999_999}`);
+  assert.equal((await fetch(local(tamperedExp))).status, 400);
+
+  // Confirmer puis arrêter depuis les réglages : l’ancien lien ne doit plus réactiver les envois.
+  assert.equal((await fetch(local(url))).status, 200);
+  await put('/api/me/mail', id, { mode: 'off' });
+  assert.equal((await (await get('/api/me/mail', id)).json()).mode, 'off');
+  assert.equal((await fetch(local(url))).status, 400, 'ancien lien invalidé après arrêt');
+  assert.equal((await (await get('/api/me/mail', id)).json()).mode, 'off');
+});

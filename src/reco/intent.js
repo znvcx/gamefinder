@@ -234,9 +234,10 @@ export function refineHeuristicIntent(previous, prompt) {
 }
 
 /** Étiquettes affichées sous la demande : ce que le moteur a compris, critère par critère. */
-export function intentChips(intent) {
+export function intentChips(intent, currency = 'USD') {
   const chips = [];
   const add = (kind, label) => chips.push({ kind, label });
+  const curSymbol = { EUR: '€', CHF: 'CHF', USD: '$' }[String(currency || '').toUpperCase()] || '$';
   for (const g of intent.genres) add('genre', genreLabel(g));
   for (const t of intent.themes) add('theme', tagLabel(t));
   for (const g of intent.excludeGenres) add('exclude', `Sans ${genreLabel(g).toLowerCase()}`);
@@ -247,7 +248,7 @@ export function intentChips(intent) {
     add('years', intent.yearFrom && intent.yearTo ? (intent.yearFrom === intent.yearTo ? `${intent.yearFrom}` : `${intent.yearFrom} à ${intent.yearTo}`) : intent.yearFrom ? `Depuis ${intent.yearFrom}` : `Avant ${intent.yearTo + 1}`);
   if (intent.hoursMax) add('hours', `${intent.hoursMax} h au plus`);
   if (intent.hoursMin) add('hours', `${intent.hoursMin} h et plus`);
-  if (intent.priceMax !== null) add('price', intent.priceMax ? `Moins de ${intent.priceMax} $ sur PC` : 'Gratuit');
+  if (intent.priceMax !== null) add('price', intent.priceMax ? `Moins de ${intent.priceMax} ${curSymbol} sur PC` : 'Gratuit');
   if (intent.minRating) add('rating', `Presse : ${intent.minRating} et plus`);
   if (intent.popularity === 'hidden') add('popularity', 'Pépites méconnues');
   if (intent.popularity === 'mainstream') add('popularity', 'Grands succès');

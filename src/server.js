@@ -109,11 +109,11 @@ api.use('/shared', sharedRoutes);
 // Liens des e-mails (confirmation, désinscription) : ouverts sans connexion.
 api.use('/mail', mailPublicRouter);
 api.use(requireAuth);
-// Invités de la démonstration : ni import, ni clés personnelles, ni e-mails, ni partage public, ni échanges entre membres.
-api.use(['/admin', '/me/import', '/me/steam', '/me/engines', '/me/mail', '/me/password', '/me/email', '/me/link', '/shares', '/recos', '/match'], denyGuests);
+// Les invités de la démonstration sont refusés au niveau de chaque routeur (admin, shares, me, play),
+// et ici pour mailMeRouter (module partagé entre « Finder »).
 api.use('/me/import', jsonLarge, objectBody);
 api.use('/search', searchRoutes);
-api.use('/me/mail', mailMeRouter);
+api.use('/me/mail', denyGuests, mailMeRouter);
 api.use('/me', meRoutes);
 api.use('/lists', listRoutes);
 api.use('/shares', shareRoutes);
@@ -190,6 +190,18 @@ app.use(
 app.get('/s/:token', loadUser, sharePreviewHandler);
 // Toute autre adresse : l'application se charge quand même, mais les robots apprennent que la page n'existe pas.
 app.get('/{*splat}', (req, res) => sendShell(req, res, '/', 404));
+
+// Gestionnaire d'erreurs global pour les routes hors /api.
+app.use((err, _req, res, _next) => {
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500 && !err.status) console.error('[serveur]', err);
+  if (res.headersSent) return;
+  res
+    .status(status)
+    .set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+    .type('html')
+    .send('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Erreur</title><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem"><h1>Une erreur est survenue</h1><p>La page demandée n’a pas pu s’afficher.</p></body></html>');
+});
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`\n  GameFinder tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);

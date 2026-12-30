@@ -70,6 +70,7 @@ const setTitle = (hash) => {
 const app = document.getElementById('app');
 let cleanup = null;
 let currentKey = null;
+let navSeq = 0;
 let inAppNav = 0;
 
 function shell() {
@@ -283,28 +284,36 @@ async function route() {
   const hash = location.hash || '#/';
   const pub = PUBLIC.find(([re]) => re.test(hash));
   if (pub && !(pub[2] && state.me)) {
+    const seq = ++navSeq;
     cleanup?.();
+    cleanup = null;
     shellCleanup?.();
     shellCleanup = null;
     currentKey = null;
     setTitle(hash);
     app.innerHTML = '';
-    cleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
+    const nextCleanup = (await pub[1].render(app, ...pub[0].exec(hash).slice(1))) || null;
+    if (seq !== navSeq) nextCleanup?.();
+    else cleanup = nextCleanup;
     return;
   }
   if (!state.me) {
+    const seq = ++navSeq;
     cleanup?.();
     cleanup = null;
     shellCleanup?.();
     shellCleanup = null;
     currentKey = null;
     app.innerHTML = '';
-    cleanup = (await auth.render(app)) || null;
+    const nextCleanup = (await auth.render(app)) || null;
+    if (seq !== navSeq) nextCleanup?.();
+    else cleanup = nextCleanup;
     return;
   }
   // Question à l'administrateur, seule à l'écran, tant qu'il n'a pas répondu.
   if (state.me.telemetryAsk) {
     if (currentKey === 'telemetry') return;
+    navSeq++;
     cleanup?.();
     cleanup = null;
     shellCleanup?.();
@@ -335,6 +344,7 @@ async function renderView(hash) {
   const [re, view, nav] = found;
   const key = hash;
   if (key === currentKey) return;
+  const seq = ++navSeq;
   cleanup?.();
   cleanup = null;
   currentKey = key;
@@ -347,18 +357,22 @@ async function renderView(hash) {
   const params = re.exec(hash).slice(1);
   ambient(null);
   await transition(async () => {
+    if (seq !== navSeq) return;
     // Un conteneur neuf par vue : les écouteurs d'une vue disparaissent avec elle.
     const root = document.createElement('div');
     root.className = 'view-root';
     el.replaceChildren(root);
     window.scrollTo({ top: 0 });
     try {
-      cleanup = (await view.render(root, ...params)) || null;
+      const nextCleanup = (await view.render(root, ...params)) || null;
+      if (seq !== navSeq) nextCleanup?.();
+      else cleanup = nextCleanup;
     } catch (err) {
+      if (seq !== navSeq) return;
       root.innerHTML = `<div class="empty"><h1>Cette page n'a pas pu s'afficher</h1><p>${esc(err.message)}</p><a class="btn" href="#/">Revenir à l'accueil</a></div>`;
     }
   });
-  restoreScroll();
+  if (seq === navSeq) restoreScroll();
 }
 
 // Revenir en arrière (depuis la fiche d'un jeu, par exemple) retrouve la page là où on l'avait laissée.

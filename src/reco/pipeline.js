@@ -9,6 +9,7 @@ import { profileText, playedText, suggestionFeedback, editionKey } from './taste
 import { resolveCompanions, groupContext } from '../services/social.js';
 import { limitsPrompt } from '../services/limits.js';
 import { pricesFor } from '../services/prices.js';
+import { userCurrency } from '../services/currency.js';
 import { steamInfoForGame } from '../services/steaminfo.js';
 import { getSetting } from '../services/settings.js';
 import { enginesFor, callChain } from '../services/engines.js';
@@ -43,6 +44,7 @@ const checkAborted = (signal) => {
  */
 export async function runSearch({ user, prompt, parentUuid = null, mode = 'new', companions = undefined, onEvent = () => {}, signal = null }) {
   const language = user.language || 'fr-FR';
+  const currency = userCurrency(user);
   const parent = parentUuid ? q.one('SELECT * FROM searches WHERE uuid = ? AND user_id = ?', String(parentUuid), user.id) : null;
   if (parentUuid && !parent) throw new HttpError(404, 'Recherche introuvable.');
   // Affiner garde les personnes avec qui la recherche était faite, sauf choix contraire.
@@ -88,7 +90,7 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
     }
   }
   intent ??= parent && mode === 'refine' ? refineHeuristicIntent(jsonParse(parent.intent, {}), prompt) : heuristicIntent(prompt);
-  onEvent({ type: 'intent', intent: publicIntent(intent), chips: intentChips(intent) });
+  onEvent({ type: 'intent', intent: publicIntent(intent), chips: intentChips(intent, currency) });
   checkAborted(signal);
 
   // 2. Rassembler. Les machines citées dans la demande priment sur celles de la personne.
@@ -133,7 +135,7 @@ export async function runSearch({ user, prompt, parentUuid = null, mode = 'new',
   let finalists = ranked.slice(0, size);
   if (intent.priceMax !== null) {
     const wide = ranked.slice(0, size * 2);
-    const prices = await pricesFor(wide.map((x) => x.c)).catch(() => new Map());
+    const prices = await pricesFor(wide.map((x) => x.c), { currency }).catch(() => new Map());
     finalists = wide
       .filter(({ c }) => {
         c.price = prices.get(c.id) || null;
@@ -274,13 +276,15 @@ export function publicSearch(row, userId) {
   const results = jsonParse(row.results, {});
   const intent = sanitizeIntent(jsonParse(row.intent, {}));
   const marks = marksMap(userId);
+  const user = q.one('SELECT language, prefs FROM users WHERE id = ?', userId);
+  const currency = userCurrency(user);
   return {
     id: row.uuid,
     prompt: row.prompt,
     thread: chainOf(row.id, userId).map((r) => ({ id: r.uuid, prompt: r.prompt })),
     createdAt: row.created_at,
     intent: publicIntent(intent),
-    chips: intentChips(intent),
+    chips: intentChips(intent, currency),
     intro: results.intro || '',
     followups: results.followups || [],
     notes: results.notes || [],

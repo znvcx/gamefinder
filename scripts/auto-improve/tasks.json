@@ -77,7 +77,7 @@
     "area": "données",
     "title": "Persistance et intégrité des données",
     "scope": "fix",
-    "focus": "Vérifie les lectures/écritures de fichiers, requêtes en base de données, validations avant sauvegarde, écritures atomiques/verrous et cohérence des états en cas d'interruption."
+    "focus": "Vérifie les lectures/écritures de fichiers, requêtes en base de données, validations avant sauvegarde, écritures atomiques/verrous et cohérence des états en cas d'interruption. Vérifie aussi les migrations numérotées (toute évolution de table ajoutée à la fin de MIGRATIONS dans src/db/index.js, nouvelle table recopiée dans test/schema-ancien.sql, couvert par test/migrations.test.js) et la déclaration des tables/colonnes de compte dans src/services/accounts.js (fusion et export)."
   },
   {
     "id": "observabilite",
@@ -127,6 +127,21 @@
     "title": "Documentation à jour",
     "scope": "fix",
     "focus": "Compare README.md, docs/ARCHITECTURE.md, CLAUDE.md, CONTRIBUTING.md, SECURITY.md et les commentaires importants au code réel : commandes d'installation, variables d'environnement, scripts, comportements décrits. Corrige ce qui est faux ou obsolète."
+  },
+  {
+    "id": "comptes-donnees",
+    "area": "sécurité",
+    "title": "Données de compte, portail et statistiques",
+    "scope": "fix",
+    "sensitive": true,
+    "focus": "Vérifie le rattachement et l'export de compte (src/services/accounts.js), la confiance dans les en-têtes du portail (src/lib/auth.js), ainsi que le consentement et le contenu des envois statistiques (src/services/telemetry.js, public/js/telemetry.js)."
+  },
+  {
+    "id": "social-partage",
+    "area": "social",
+    "title": "Fonctions à plusieurs, partages et listes",
+    "scope": "fix",
+    "focus": "Vérifie les conseils entre membres, matchs à plusieurs, partages publics et listes (src/routes/play.js, src/routes/shares.js, src/routes/lists.js, src/services/social.js) ainsi que les vues public/js/views/play.js, match.js et shared.js : consentement de visibilité, limite d'âge et contenu public des partages, expiration des matchs, et couverture de test de POST /choose."
   },
   {
     "id": "audit-architecture",
