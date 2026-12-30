@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "L'accueil te demande à nouveau où tu en es dans les jeux que tu n'as pas mis à jour depuis un moment.",
       "Les mots que tu choisis d'éviter sont mieux pris en compte, même quand ils s'écrivent avec un trait d'union.",
       "La protection de tes données est renforcée au démarrage de l'application.",
       "Tes clés IA sont mieux protégées quand tu modifies un moteur.",

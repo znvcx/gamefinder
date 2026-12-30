@@ -191,13 +191,14 @@ async function loadHome(el) {
         const rated = Number(e.profile?.rated) || 0;
         const extra = $('.home-extra', el);
         if (extra && rated < threshold) {
-          extra.innerHTML = `<div class="nudge-banner" style="margin:1rem 0;padding:.75rem 1rem;border-radius:12px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+          // Ajout sans écraser : les dernières recherches ont pu arriver avant.
+          extra.insertAdjacentHTML('afterbegin', `<div class="nudge-banner" style="margin:1rem 0;padding:.75rem 1rem;border-radius:12px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
             <span class="small">${rated === 0 ? 'Note quelques jeux pour des recommandations sur mesure.' : `Tu as noté ${rated}/${threshold} jeux : encore ${threshold - rated} pour affiner tes suggestions.`}</span>
             <a href="#/calibrer" class="btn btn-ghost btn-sm">Affiner mes goûts</a>
-          </div>`;
+          </div>`);
         }
+        paintStalled(el, e.stalled || []);
       }
-      else if (e.type === 'meta') paintStalled(el, e.stalled || []);
       else if (e.type === 'error') error = e;
     }
   );
