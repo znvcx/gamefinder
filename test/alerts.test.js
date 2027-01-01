@@ -97,3 +97,22 @@ test('un prix qui oscille dans la même journée n’est annoncé qu’une fois'
   assert.equal(count(user, 'target:'), 1);
   assert.equal(count(user, 'price:'), 1);
 });
+
+test('une alerte du jour enregistrée sans date, avant la mise à jour, n’est pas répétée', async () => {
+  const user = follower('ancienne', 15);
+  mock.timers.setTime(Date.parse('2030-04-01T00:00:00Z'));
+  for (const kind of ['target', 'price']) {
+    q.run("INSERT INTO alerts (user_id, key, message, link, created_at) VALUES (?, ?, 'x', '#/j/7', '2030-04-01 00:00:00')", user.id, `${kind}:g${GAME}:12`);
+  }
+  await visit(user, 20, 6);
+  await visit(user, 12, 6);
+  assert.equal(armed(user), 0);
+  assert.equal(count(user, 'target:'), 1);
+  assert.equal(count(user, 'price:'), 1);
+
+  // Un autre jour, la promotion qui revient est bien annoncée.
+  await visit(user, 20);
+  await visit(user, 12);
+  assert.equal(count(user, 'target:'), 2);
+  assert.equal(count(user, 'price:'), 2);
+});

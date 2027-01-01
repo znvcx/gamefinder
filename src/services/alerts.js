@@ -115,7 +115,9 @@ export async function refreshAlerts(user) {
             continue;
           }
           // Une sortie n'arrive qu'une fois ; un prix peut revenir au même montant lors d'une autre promotion : le jour distingue les deux.
-          const key = a.key.startsWith('out:') ? a.key : `${a.key}:${today()}`;
+          // Une alerte du jour enregistrée sans date (avant la mise à jour) garde sa clé, pour ne pas être répétée.
+          const undated = a.key.startsWith('out:') || q.one('SELECT 1 FROM alerts WHERE user_id = ? AND key = ? AND created_at >= ?', user.id, a.key, today());
+          const key = undated ? a.key : `${a.key}:${today()}`;
           notify(user.id, { key, message: a.message, link: `#/j/${d.id}` });
           if (a.disarm) q.run('UPDATE price_targets SET armed = 0 WHERE user_id = ? AND game_id = ?', user.id, d.id);
         }
