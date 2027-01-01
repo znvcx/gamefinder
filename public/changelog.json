@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-30",
+    "date": "2027-01-01",
     "changes": [
+      "Tu es de nouveau prévenu quand un jeu que tu suis repasse en promotion, même à un prix déjà vu.",
       "Le budget de recherche suit désormais ta devise, la navigation est plus fiable, les liens de confirmation d'e-mail sont mieux encadrés et le panneau de configuration est plus clair à maintenir.",
       "La recherche rapide et le suivi des prix sont plus faciles à utiliser avec un lecteur d'écran.",
       "L'historique de tes recherches s'affiche et s'efface plus vite, tout comme le suivi de la consommation côté administration.",

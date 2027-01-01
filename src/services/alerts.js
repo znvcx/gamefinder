@@ -114,7 +114,9 @@ export async function refreshAlerts(user) {
             q.run('UPDATE price_targets SET armed = 1 WHERE user_id = ? AND game_id = ?', user.id, d.id);
             continue;
           }
-          if (a.key) notify(user.id, { key: a.key, message: a.message, link: `#/j/${d.id}` });
+          // Une sortie n'arrive qu'une fois ; un prix peut revenir au même montant lors d'une autre promotion : le jour distingue les deux.
+          const key = a.key.startsWith('out:') ? a.key : `${a.key}:${today()}`;
+          notify(user.id, { key, message: a.message, link: `#/j/${d.id}` });
           if (a.disarm) q.run('UPDATE price_targets SET armed = 0 WHERE user_id = ? AND game_id = ?', user.id, d.id);
         }
       }
