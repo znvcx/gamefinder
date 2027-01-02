@@ -1,0 +1,38 @@
+#!/bin/sh
+# Vérifie chaque envoi sur main, sur ce PC, à la place de GitHub Actions : une copie neuve du commit
+# envoyé est installée puis testée. Un échec bloque l'envoi.
+# Activation (une fois par copie du dépôt) : git config core.hooksPath .githooks
+# En cas d'urgence : git push --no-verify
+
+verifier() {
+  npm ci --prefer-offline --no-audit --no-fund &&
+    npm test
+}
+
+sha=''
+while read -r _ local_sha remote_ref _; do
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  [ "$remote_ref" = refs/heads/main ] && sha=$local_sha
+done
+[ -n "$sha" ] || exit 0
+
+root=$(git rev-parse --show-toplevel) || exit 1
+memo=$(cd "$(git rev-parse --git-common-dir)" && pwd)/verifie-avant-envoi
+[ "$(cat "$memo" 2>/dev/null)" = "$sha" ] && exit 0
+
+# Git transmet au crochet des variables qui viseraient ce dépôt au lieu de la copie.
+unset $(git rev-parse --local-env-vars)
+tmp=$(mktemp -d) || exit 1
+trap 'cd /; rm -rf "$tmp" 2>/dev/null' EXIT
+trap 'exit 1' HUP INT TERM
+
+echo "Vérification de $(echo "$sha" | cut -c1-7) avant l'envoi…" >&2
+if git clone -q --no-checkout "$root" "$tmp/copie" && cd "$tmp/copie" && git checkout -q --detach "$sha" &&
+  verifier >"$tmp/journal" 2>&1 </dev/null; then
+  echo "$sha" >"$memo"
+  echo 'Vérification réussie.' >&2
+  exit 0
+fi
+tail -n 80 "$tmp/journal" >&2 2>/dev/null
+echo 'Envoi bloqué : la vérification a échoué.' >&2
+exit 1
