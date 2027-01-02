@@ -4,7 +4,7 @@ Choisis les jeux, les genres et les univers que tu aimes, puis décris ton envie
 
 > « Un jeu d'exploration calme, avec une belle histoire, en une dizaine d'heures »
 
-Application web à héberger chez soi, multi-utilisateurs, avec ta propre clé d'IA : Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Groq, DeepSeek, xAI, ou un serveur compatible OpenAI (Ollama, LM Studio). Sans moteur IA, elle fonctionne en mode simple.
+Application web à héberger chez soi, multi-utilisateurs, avec ta propre clé d'IA : Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Groq, DeepSeek, Grok (xAI), ou un serveur compatible OpenAI (Ollama, LM Studio). Sans moteur IA, elle fonctionne en mode simple.
 
 ![Des jeux proposés par GameFinder, avec leur explication](docs/accueil.webp)
 
