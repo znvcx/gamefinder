@@ -98,6 +98,17 @@ export const PLATFORMS = [
   { id: 8, name: 'Nintendo 3DS', short: '3DS', words: ['3ds'] },
 ];
 
+/** Langues proposées pour les réponses de l'IA et les réglages de l'instance. */
+export const LANGUAGES = [
+  ['fr-FR', 'Français'],
+  ['fr-CA', 'Français (Canada)'],
+  ['en-US', 'Anglais'],
+  ['es-ES', 'Espagnol'],
+  ['de-DE', 'Allemand'],
+  ['it-IT', 'Italien'],
+  ['pt-BR', 'Portugais (Brésil)'],
+];
+
 /** Étiquettes techniques ou trop courantes : elles ne disent rien des goûts d'une personne. */
 export const GENERIC_TAGS = new Set(
   `singleplayer multiplayer full-controller-support controller controller-support partial-controller-support steam-achievements steam-cloud

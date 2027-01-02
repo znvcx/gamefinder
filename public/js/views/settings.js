@@ -1,19 +1,10 @@
 import { api, ApiError } from '../api.js';
 import { state } from '../state.js';
 import { cfg } from '../config.js';
-import { esc, $, $$, icon, nf, toast, toastError, timeAgo, shortDate, copyText } from '../ui.js';
+import { esc, $, $$, icon, nf, toast, toastError, timeAgo, shortDate } from '../ui.js';
 import { mountEngines } from '../engines.js';
 import { platformPicker, bindTastes } from '../tastes.js';
-
-export const LANGUAGES = [
-  ['fr-FR', 'Français'],
-  ['fr-CA', 'Français (Canada)'],
-  ['en-US', 'Anglais'],
-  ['es-ES', 'Espagnol'],
-  ['de-DE', 'Allemand'],
-  ['it-IT', 'Italien'],
-  ['pt-BR', 'Portugais (Brésil)'],
-];
+import { LANGUAGES } from '../vocab.js';
 
 const LIMITS = [
   ['gore', 'Gore et sang'],

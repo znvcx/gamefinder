@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2027-01-01",
+    "date": "2027-01-02",
     "changes": [
+      "Un peu de ménage en coulisses pour garder les choix de langue cohérents entre tes réglages et ceux de l'instance.",
       "Tu ne risques plus de recevoir deux fois la même alerte de prix dans la journée.",
       "Tu es de nouveau prévenu quand un jeu que tu suis repasse en promotion, même à un prix déjà vu.",
       "Le budget de recherche suit désormais ta devise, la navigation est plus fiable, les liens de confirmation d'e-mail sont mieux encadrés et le panneau de configuration est plus clair à maintenir.",

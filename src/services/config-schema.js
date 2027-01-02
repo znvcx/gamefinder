@@ -3,6 +3,7 @@
 // la génération dynamique de l'interface d'administration, et la projection publique.
 import { config } from '../config.js';
 import { cleanText } from '../lib/util.js';
+import { LANGUAGES } from '../../public/js/vocab.js';
 
 export const CONFIG_DOMAINS = [
   { id: 'appearance', label: 'Apparence & Thème', description: 'Couleurs, ambiance visuelle, taille des jaquettes et animations.' },
@@ -34,16 +35,6 @@ export const CONFIG_DOMAINS = [
       action: { label: 'Envoyer un e-mail de test', endpoint: '/admin/mail/test', needsSaved: 'mail.' },
     },
   },
-];
-
-const LANGUAGES = [
-  ['fr-FR', 'Français'],
-  ['fr-CA', 'Français (Canada)'],
-  ['en-US', 'Anglais'],
-  ['es-ES', 'Espagnol'],
-  ['de-DE', 'Allemand'],
-  ['it-IT', 'Italien'],
-  ['pt-BR', 'Portugais (Brésil)'],
 ];
 
 export const CONFIG_SCHEMA = [
